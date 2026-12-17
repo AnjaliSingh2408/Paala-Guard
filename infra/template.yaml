@@ -1,0 +1,238 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: Paala Guard - data, storage, auth and HTTP API (functions are added per role later).
+
+Parameters:
+  AmplifyOrigin:
+    Type: String
+    Description: Dashboard origin for CORS, e.g. https://main.d1234abcd.amplifyapp.com (no trailing slash)
+    Default: https://main.example.amplifyapp.com
+  TelegramSecretName:
+    Type: String
+    Default: paalaguard/telegram
+    Description: Secrets Manager name (keys bot_token, webhook_secret). Created by scripts/create_secrets.sh, never here.
+  InternalSecretName:
+    Type: String
+    Default: paalaguard/internal
+    Description: Secrets Manager name (key internal_key). Created by scripts/create_secrets.sh, never here.
+
+Globals:
+  Function:
+    Runtime: python3.12
+    Timeout: 25
+    MemorySize: 256
+    Architectures: [arm64]
+
+Resources:
+  # ---------- DynamoDB (docs/contracts.md §1) ----------
+  FarmsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Farms"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: farm_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: farm_id, KeyType: HASH }
+
+  RunsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Runs"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: farm_id, AttributeType: S }
+        - { AttributeName: night_date, AttributeType: S }
+      KeySchema:
+        - { AttributeName: farm_id, KeyType: HASH }
+        - { AttributeName: night_date, KeyType: RANGE }
+      GlobalSecondaryIndexes:
+        - IndexName: by_night
+          KeySchema:
+            - { AttributeName: night_date, KeyType: HASH }
+          Projection: { ProjectionType: ALL }
+
+  FeedbackTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Feedback"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: farm_id, AttributeType: S }
+        - { AttributeName: night_date, AttributeType: S }
+      KeySchema:
+        - { AttributeName: farm_id, KeyType: HASH }
+        - { AttributeName: night_date, KeyType: RANGE }
+
+  AdviceLibraryTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-AdviceLibrary"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: advice_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: advice_id, KeyType: HASH }
+
+  CheckpointsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-Checkpoints"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: thread_id, AttributeType: S }
+      KeySchema:
+        - { AttributeName: thread_id, KeyType: HASH }
+
+  AudioCacheTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub "${AWS::StackName}-AudioCache"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: message_hash, AttributeType: S }
+      KeySchema:
+        - { AttributeName: message_hash, KeyType: HASH }
+
+  # ---------- S3: audio + backtest results (private) ----------
+  AudioBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: { SSEAlgorithm: AES256 }
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-audio
+            Status: Enabled
+            Prefix: audio/
+            ExpirationInDays: 30
+          - Id: expire-audio-in
+            Status: Enabled
+            Prefix: audio-in/
+            ExpirationInDays: 30
+
+  AudioBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AudioBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt AudioBucket.Arn
+              - !Sub "${AudioBucket.Arn}/*"
+            Condition:
+              Bool: { "aws:SecureTransport": "false" }
+
+  # ---------- Cognito: admin dashboard users (no self sign-up) ----------
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    Properties:
+      UserPoolName: !Sub "${AWS::StackName}-admins"
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 12
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - { Name: verified_email, Priority: 1 }
+
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: !Sub "${AWS::StackName}-dashboard"
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      ExplicitAuthFlows:
+        - ALLOW_USER_SRP_AUTH
+        - ALLOW_REFRESH_TOKEN_AUTH
+      PreventUserExistenceErrors: ENABLED
+
+  # ---------- HTTP API ----------
+  # Dashboard and /simulate/* routes attach Auth: { Authorizer: CognitoJwt }.
+  # /agent/* and /voice/* have no API authorizer: their Lambdas check X-Internal-Key
+  # against the InternalSecretName secret. /telegram/webhook checks the Telegram secret header.
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Ref AmplifyOrigin
+          - http://localhost:5173
+        AllowMethods: [GET, POST, OPTIONS]
+        AllowHeaders: [authorization, content-type]
+        MaxAge: 600
+      Auth:
+        Authorizers:
+          CognitoJwt:
+            IdentitySource: "$request.header.Authorization"
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+              audience:
+                - !Ref UserPoolClient
+
+  # Placeholder route so the API deploys before real functions exist. No auth, no data.
+  HealthFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: index.handler
+      InlineCode: |
+        import json
+        def handler(event, context):
+            return {"statusCode": 200, "headers": {"content-type": "application/json"},
+                    "body": json.dumps({"ok": True})}
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /health
+            Method: GET
+
+Outputs:
+  ApiUrl:
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  AudioBucket:
+    Value: !Ref AudioBucket
+  FarmsTableName:
+    Value: !Ref FarmsTable
+  RunsTableName:
+    Value: !Ref RunsTable
+  FeedbackTableName:
+    Value: !Ref FeedbackTable
+  AdviceLibraryTableName:
+    Value: !Ref AdviceLibraryTable
+  CheckpointsTableName:
+    Value: !Ref CheckpointsTable
+  AudioCacheTableName:
+    Value: !Ref AudioCacheTable
+  UserPoolId:
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  TelegramSecretArnPattern:
+    Description: For IAM policies of later functions (the -?????? suffix is added by Secrets Manager)
+    Value: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${TelegramSecretName}-??????"
+  InternalSecretArnPattern:
+    Description: For IAM policies of later functions
+    Value: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
