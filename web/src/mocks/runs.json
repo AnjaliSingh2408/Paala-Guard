@@ -1,0 +1,172 @@
+{
+  "F-AGR-001": {
+    "farm_id": "F-AGR-001",
+    "runs": [
+      {
+        "night_date": "DEMO_DATE",
+        "forecast_summary": {
+          "min_temp_c": 1.8,
+          "min_soil_temp_c": 0.4,
+          "avg_cloud_pct": 6,
+          "avg_wind_kmh": 3.2,
+          "avg_dew_gap_c": 1.4
+        },
+        "rule_points": 10,
+        "rule_score": 10.0,
+        "rule_reasons": [
+          "min 2C",
+          "soil 0C",
+          "clear sky",
+          "calm wind",
+          "small dew gap"
+        ],
+        "risk": "WARN",
+        "advice_ids": [
+          "IRR_EVENING",
+          "SMOKE_NW",
+          "LIVESTOCK_IN"
+        ],
+        "llm_reasoning": "Clear, calm night with air near 2C and soil near 0C; potato is fully sensitive. Rules already give WARN; no reason to raise further.",
+        "message_hi": null,
+        "sent": true,
+        "sent_at": "DEMO_DATET16:31:00+05:30",
+        "audio_key": null,
+        "feedback": {
+          "frost_observed": true,
+          "action_taken": true
+        }
+      }
+    ]
+  },
+  "F-HIS-002": {
+    "farm_id": "F-HIS-002",
+    "runs": [
+      {
+        "night_date": "DEMO_DATE",
+        "forecast_summary": {
+          "min_temp_c": 3.1,
+          "min_soil_temp_c": 0.9,
+          "avg_cloud_pct": 12,
+          "avg_wind_kmh": 4.5,
+          "avg_dew_gap_c": 3.0
+        },
+        "rule_points": 8,
+        "rule_score": 5.6,
+        "rule_reasons": [
+          "min 3C",
+          "soil 1C",
+          "clear sky",
+          "calm wind"
+        ],
+        "risk": "WATCH",
+        "advice_ids": [
+          "SMOKE_NW",
+          "LIVESTOCK_IN"
+        ],
+        "llm_reasoning": "Mustard is still vegetative (0.7). Score 5.6 stays WATCH. No irrigation on this farm, so IRR_EVENING is excluded.",
+        "message_hi": null,
+        "sent": false,
+        "sent_at": null,
+        "audio_key": null,
+        "feedback": null
+      }
+    ]
+  },
+  "F-BAT-003": {
+    "farm_id": "F-BAT-003",
+    "runs": [
+      {
+        "night_date": "DEMO_DATE",
+        "forecast_summary": {
+          "min_temp_c": 1.9,
+          "min_soil_temp_c": 0.8,
+          "avg_cloud_pct": 8,
+          "avg_wind_kmh": 5.1,
+          "avg_dew_gap_c": 2.6
+        },
+        "rule_points": 9,
+        "rule_score": 2.7,
+        "rule_reasons": [
+          "min 2C",
+          "soil 1C",
+          "clear sky",
+          "calm wind"
+        ],
+        "risk": "NONE",
+        "advice_ids": [],
+        "llm_reasoning": null,
+        "message_hi": null,
+        "sent": false,
+        "sent_at": null,
+        "audio_key": null,
+        "feedback": null
+      }
+    ]
+  },
+  "F-MZF-004": {
+    "farm_id": "F-MZF-004",
+    "runs": [
+      {
+        "night_date": "DEMO_DATE",
+        "forecast_summary": {
+          "min_temp_c": 3.8,
+          "min_soil_temp_c": 2.5,
+          "avg_cloud_pct": 35,
+          "avg_wind_kmh": 4.0,
+          "avg_dew_gap_c": 1.7
+        },
+        "rule_points": 5,
+        "rule_score": 5.0,
+        "rule_reasons": [
+          "min 4C",
+          "calm wind",
+          "small dew gap"
+        ],
+        "risk": "WATCH",
+        "advice_ids": [
+          "IRR_EVENING"
+        ],
+        "llm_reasoning": "Some cloud cover limits cooling; WATCH is right.",
+        "message_hi": null,
+        "sent": false,
+        "sent_at": null,
+        "audio_key": null,
+        "feedback": null
+      }
+    ]
+  },
+  "F-JAI-005": {
+    "farm_id": "F-JAI-005",
+    "runs": [
+      {
+        "night_date": "DEMO_DATE",
+        "forecast_summary": {
+          "min_temp_c": 2.7,
+          "min_soil_temp_c": 1.6,
+          "avg_cloud_pct": 4,
+          "avg_wind_kmh": 2.9,
+          "avg_dew_gap_c": 1.9
+        },
+        "rule_points": 7,
+        "rule_score": 7.0,
+        "rule_reasons": [
+          "min 3C",
+          "clear sky",
+          "calm wind",
+          "small dew gap"
+        ],
+        "risk": "WARN",
+        "advice_ids": [
+          "IRR_EVENING",
+          "COVER_YOUNG"
+        ],
+        "llm_reasoning": "Chickpea is flowering (1.0). Score 7 is WARN.",
+        "message_hi": null,
+        "sent": true,
+        "sent_at": "DEMO_DATET16:31:00+05:30",
+        "audio_key": null,
+        "feedback": null
+      }
+    ]
+  }
+}
