@@ -1,0 +1,56 @@
+[
+  {
+    "advice_id": "IRR_EVENING",
+    "title_en": "Light irrigation in the evening",
+    "text_key": "adv_IRR_EVENING",
+    "crops": [
+      "*"
+    ],
+    "requirements": [
+      "irrigation"
+    ],
+    "source_url": "https://mausam.imd.gov.in/mumbai/mcdata/eng_cwave.pdf"
+  },
+  {
+    "advice_id": "SMOKE_NW",
+    "title_en": "Smoke on the north and west edges",
+    "text_key": "adv_SMOKE_NW",
+    "crops": [
+      "*"
+    ],
+    "requirements": [],
+    "source_url": "https://iimr.icar.gov.in/wp-content/uploads/2025/01/Agroadvisories_January-2025-Final.pdf"
+  },
+  {
+    "advice_id": "COVER_YOUNG",
+    "title_en": "Cover nurseries and young plants",
+    "text_key": "adv_COVER_YOUNG",
+    "crops": [
+      "*"
+    ],
+    "requirements": [],
+    "source_url": "https://gbpuat.ac.in/agromet/31.12.2021_AAB_Nainital_English.pdf"
+  },
+  {
+    "advice_id": "LIVESTOCK_IN",
+    "title_en": "Keep livestock indoors",
+    "text_key": "adv_LIVESTOCK_IN",
+    "crops": [
+      "*"
+    ],
+    "requirements": [
+      "livestock"
+    ],
+    "source_url": "https://mausam.imd.gov.in/mumbai/mcdata/eng_cwave.pdf"
+  },
+  {
+    "advice_id": "ASK_KVK",
+    "title_en": "Fixed reply: ask the KVK for spray or medicine advice",
+    "text_key": "ask_kvk",
+    "crops": [
+      "*"
+    ],
+    "requirements": [],
+    "source_url": null
+  }
+]
