@@ -1,0 +1,16 @@
+version = 0.1
+
+[default.global.parameters]
+stack_name = "paalaguard"
+
+[default.build.parameters]
+cached = true
+
+[default.deploy.parameters]
+region = "us-east-1"
+capabilities = "CAPABILITY_IAM"
+resolve_s3 = true
+s3_prefix = "paalaguard"
+confirm_changeset = true
+# Set your real Amplify domain before deploying (no trailing slash):
+parameter_overrides = "AmplifyOrigin=\"https://main.example.amplifyapp.com\""
