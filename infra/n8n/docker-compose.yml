@@ -1,0 +1,50 @@
+# Paala Guard - n8n behind Caddy (automatic HTTPS) on Ubuntu Lightsail.
+# Usage: see docs/n8n-hosting.md. Values come from .env in this folder (never commit .env).
+name: paalaguard-n8n
+
+services:
+  n8n:
+    # Pinned. Check the current stable tag before deploying or updating:
+    # https://docs.n8n.io/deploy/host-n8n/install-options/install-with-docker
+    image: docker.n8n.io/n8nio/n8n:3.6.5
+    restart: unless-stopped
+    environment:
+      N8N_HOST: ${N8N_DOMAIN}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: https
+      WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_PROXY_HOPS: 1                         # trust X-Forwarded-* from Caddy only
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY} # encrypts saved credentials; back it up
+      GENERIC_TIMEZONE: Asia/Kolkata
+      TZ: Asia/Kolkata
+      N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS: "true"
+      N8N_SECURE_COOKIE: "true"
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      NODE_ENV: production
+    volumes:
+      - n8n_data:/home/node/.n8n
+    # Not public. Only Caddy (same Docker network) and an SSH tunnel to this host can reach it.
+    ports:
+      - "127.0.0.1:5678:5678"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - n8n
+    environment:
+      N8N_DOMAIN: ${N8N_DOMAIN}
+      ACME_EMAIL: ${ACME_EMAIL}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data        # certificates - keep this volume
+      - caddy_config:/config
+
+volumes:
+  n8n_data:
+  caddy_data:
+  caddy_config:
