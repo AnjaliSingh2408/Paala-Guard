@@ -1,9 +1,12 @@
-"""Paala Guard agent API (docs/contracts.md §3.3-3.6). MOCK responses for now."""
+"""Paala Guard agent API (docs/contracts.md §3.3-3.6).
+
+/agent/evening runs the LangGraph evening graph. onboard, morning and resume are still simple mocks.
+"""
 import json
 import re
-from functools import lru_cache
+from datetime import date
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Literal
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,27 +16,13 @@ from pydantic import BaseModel, Field
 from . import strings
 from .advice import get_advice
 from .auth import key_matches
+from .graphs.evening import FarmNotFound, run_evening
+from .store import get_store
 
-SEED_FARMS = Path(__file__).resolve().parents[1] / "shared" / "seed" / "farms.json"
-if not SEED_FARMS.exists():  # repo layout: <repo>/agent/paalaguard -> <repo>/shared
-    SEED_FARMS = Path(__file__).resolve().parents[2] / "shared" / "seed" / "farms.json"
+_HERE = Path(__file__).resolve()
+DEMO_FILES = [_HERE.parents[1] / "shared" / "seed" / "demo.json", _HERE.parents[2] / "shared" / "seed" / "demo.json"]
 
 DATE = r"^\d{4}-\d{2}-\d{2}$|^DEMO_DATE$"
-
-# Deterministic mock results (replaced by the LangGraph agent later).
-MOCK_EVENING = {
-    "F-AGR-001": {"risk": "WARN", "rule_score": 10.0, "min_temp": 2,
-                  "rule_reasons": ["min 2C", "clear sky", "calm wind"],
-                  "advice_ids": ["IRR_EVENING", "SMOKE_NW"]},
-    "F-HIS-002": {"risk": "WARN", "rule_score": 8.0, "min_temp": 3,
-                  "rule_reasons": ["min 3C", "clear sky", "calm wind", "small dew gap"],
-                  "advice_ids": ["SMOKE_NW", "COVER_YOUNG"]},
-    "F-BAT-003": {"risk": "NONE", "rule_score": 3.0, "min_temp": 2,
-                  "rule_reasons": ["min 2C", "clear sky", "calm wind"],
-                  "advice_ids": []},
-}
-DEFAULT_MOCK = {"risk": "NONE", "rule_score": 0.0, "min_temp": None, "rule_reasons": [], "advice_ids": []}
-MOCK_REASONING = "MOCK: fixed response, no weather or LLM call."
 
 app = FastAPI(title="Paala Guard agent", version="0.1.0")
 
@@ -84,14 +73,23 @@ class ResumeIn(NightIn):
 
 
 # ---------- helpers ----------
-@lru_cache(maxsize=1)
-def seed_farms() -> dict:
-    return {f["farm_id"]: f for f in json.loads(SEED_FARMS.read_text(encoding="utf-8"))}
-
-
 def farm_or_404(farm_id: str):
-    farm = seed_farms().get(farm_id)
+    farm = get_store().get_farm(farm_id)
     return farm, (None if farm else error(404, f"unknown farm_id {farm_id}"))
+
+
+def resolve_night(night_date: str):
+    """'DEMO_DATE' -> shared/seed/demo.json demo_date. Returns (date, error_response)."""
+    if night_date == "DEMO_DATE":
+        path = next((p for p in DEMO_FILES if p.exists()), None)
+        if not path:
+            return None, error(400, "DEMO_DATE is not set (run scripts/find_demo_nights.py --pick)")
+        night_date = json.loads(path.read_text(encoding="utf-8"))["demo_date"]
+    try:
+        date.fromisoformat(night_date)
+    except ValueError:
+        return None, error(400, f"invalid night_date {night_date}")
+    return night_date, None
 
 
 def farm_name(farm: dict) -> str:
@@ -113,13 +111,6 @@ def is_command(text: str, key: str) -> bool:
     return any(t == w.lower() for w in strings.get_list(key))
 
 
-def warning_text(farm: dict, mock: dict) -> str:
-    lines = [strings.get("forecast_prefix"),
-             strings.get("warn_intro", name=farm_name(farm), min_temp=mock["min_temp"])]
-    lines += [strings.get(get_advice(a)["text_key"]) for a in mock["advice_ids"]]
-    return "\n".join(lines)
-
-
 def msg(text_hi: str, button_keys: list[str] | None = None) -> dict:
     return Message(text_hi=text_hi, button_keys=button_keys or []).model_dump()
 
@@ -138,21 +129,27 @@ def onboard(body: OnboardIn):
 
 @app.post("/agent/evening")
 def evening(body: NightIn):
-    farm, err = farm_or_404(body.farm_id)
+    night, err = resolve_night(body.night_date)
     if err:
         return err
-    mock = MOCK_EVENING.get(body.farm_id, DEFAULT_MOCK)
-    send = mock["risk"] == "WARN" and not farm.get("paused", False)
+    try:
+        st = run_evening(body.farm_id, night)
+    except FarmNotFound:
+        return error(404, f"unknown farm_id {body.farm_id}")
+    message = None
+    if st.get("send") and st.get("message_hi"):
+        buttons = [] if st.get("message_key_list") == ["fallback_weather"] else ["btn_ack", "btn_more"]
+        message = msg(st["message_hi"], buttons)
     return {
         "farm_id": body.farm_id,
-        "night_date": body.night_date,
-        "risk": mock["risk"],
-        "rule_score": mock["rule_score"],
-        "rule_reasons": mock["rule_reasons"],
-        "llm_reasoning": MOCK_REASONING,
-        "advice_ids": mock["advice_ids"],
-        "send": send,
-        "message": msg(warning_text(farm, mock), ["btn_ack", "btn_more"]) if send else None,
+        "night_date": night,
+        "risk": st.get("risk"),
+        "rule_score": st.get("rule_score"),
+        "rule_reasons": st.get("rule_reasons", []),
+        "llm_reasoning": st.get("llm_reasoning"),
+        "advice_ids": st.get("advice_ids", []),
+        "send": bool(message),
+        "message": message,
     }
 
 
@@ -186,7 +183,8 @@ def resume(body: ResumeIn):
     elif mentions_chemicals(reply):
         out["message"] = msg(strings.get(get_advice("ASK_KVK")["text_key"]))
     elif body.flow == "morning" and action in ("frost_yes", "frost_no"):
-        missed = action == "frost_yes" and MOCK_EVENING.get(body.farm_id, DEFAULT_MOCK)["risk"] == "NONE"
+        run = get_store().get_run(body.farm_id, body.night_date) or {}
+        missed = action == "frost_yes" and run.get("risk", "NONE") == "NONE"
         text = strings.get("q_acted")
         if missed:
             text = strings.get("learn_earlier") + "\n" + text
@@ -194,8 +192,8 @@ def resume(body: ResumeIn):
     elif body.flow == "morning" and action in ("acted_yes", "acted_no"):
         out["message"] = msg(strings.get("thanks"))
     elif body.flow == "evening" and action == "more":
-        mock = MOCK_EVENING.get(body.farm_id, DEFAULT_MOCK)
-        out["message"] = msg(warning_text(farm, mock)) if mock["advice_ids"] else msg(strings.get("thanks"))
+        run = get_store().get_run(body.farm_id, body.night_date) or {}
+        out["message"] = msg(run["message_hi"]) if run.get("message_hi") else msg(strings.get("thanks"))
     else:  # ack, or anything else
         out["message"] = msg(strings.get("thanks"))
     return out
