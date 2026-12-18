@@ -69,7 +69,7 @@ class NightIn(BaseModel):
 
 class ResumeIn(NightIn):
     flow: Literal["onboard", "evening", "morning"]
-    reply: str
+    reply: str = ""
 
 
 # ---------- helpers ----------
@@ -96,8 +96,14 @@ def farm_name(farm: dict) -> str:
     return farm.get("name") or strings.get("name_fallback")
 
 
-def msg(text_hi: str, button_keys: list[str] | None = None) -> dict:
-    return Message(text_hi=text_hi, button_keys=button_keys or []).model_dump()
+def msg(text_hi: str, button_keys: list[str] | None = None, actions: list[str] | None = None) -> dict:
+    """Message for n8n. Each button has its Hindi label and its callback action, so n8n builds
+    callback_data = "<action>|<farm_id>|<night_date>" without knowing what the question was."""
+    keys = button_keys or []
+    acts = actions or [k.removeprefix("btn_") for k in keys]
+    out = Message(text_hi=text_hi, button_keys=keys).model_dump()
+    out["buttons"] = [{"key": k, "text_hi": strings.get(k), "action": a} for k, a in zip(keys, acts)]
+    return out
 
 
 # ---------- routes ----------
@@ -126,7 +132,7 @@ def evening(body: NightIn):
     message = None
     if st.get("send") and st.get("message_hi"):
         buttons = [] if st.get("message_key_list") == ["fallback_weather"] else ["btn_ack", "btn_more"]
-        message = msg(st["message_hi"], buttons)
+        message = msg(st["message_hi"], buttons, ["ack", "more"][:len(buttons)])
     return {
         "farm_id": body.farm_id,
         "night_date": night,
@@ -150,7 +156,8 @@ def morning(body: NightIn):
         "farm_id": body.farm_id,
         "night_date": body.night_date,
         "send": send,
-        "message": msg(strings.get("q_frost", name=farm_name(farm)), ["btn_yes", "btn_no"]) if send else None,
+        "message": msg(strings.get("q_frost", name=farm_name(farm)), ["btn_yes", "btn_no"],
+                       ["frost_yes", "frost_no"]) if send else None,
     }
 
 
@@ -163,7 +170,9 @@ def resume(body: ResumeIn):
     reply = body.reply.strip()
     action = reply.split("|", 1)[0]
 
-    if is_command(reply, "cmd_delete"):
+    if not reply:  # a voice note that could not be transcribed
+        out.update(done=False, message=msg(strings.get("voice_retry")))
+    elif is_command(reply, "cmd_delete"):
         out["message"] = msg(strings.get("deleted"))
     elif is_command(reply, "cmd_stop"):
         out["message"] = msg(strings.get("paused"))
@@ -175,7 +184,7 @@ def resume(body: ResumeIn):
         text = strings.get("q_acted")
         if missed:
             text = strings.get("learn_earlier") + "\n" + text
-        out.update(done=False, message=msg(text, ["btn_yes", "btn_no"]))
+        out.update(done=False, message=msg(text, ["btn_yes", "btn_no"], ["acted_yes", "acted_no"]))
     elif body.flow == "morning" and action in ("acted_yes", "acted_no"):
         out["message"] = msg(strings.get("thanks"))
     elif body.flow == "evening" and action == "more":

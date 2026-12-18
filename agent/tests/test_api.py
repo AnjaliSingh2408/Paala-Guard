@@ -36,6 +36,8 @@ def test_evening_runs_the_graph(client, store, forecast, llm):
     r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
     assert r["risk"] == "WARN" and r["send"] is True
     assert r["message"]["button_keys"] == ["btn_ack", "btn_more"]
+    assert r["message"]["buttons"] == [{"key": "btn_ack", "text_hi": strings.get("btn_ack"), "action": "ack"},
+                                       {"key": "btn_more", "text_hi": strings.get("btn_more"), "action": "more"}]
     assert r["message"]["text_hi"].startswith(strings.get("forecast_prefix"))
     assert r["advice_ids"] and store.get_run("F-AGR-001", NIGHT)["message_hi"] == r["message"]["text_hi"]
     assert set(r) == {"farm_id", "night_date", "risk", "rule_score", "rule_reasons", "llm_reasoning",
@@ -54,7 +56,7 @@ def test_evening_none_sends_nothing(client, store, forecast, llm):
 def test_evening_weather_fallback_message_has_no_buttons(client, store, forecast, llm):
     forecast(None)
     r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
-    assert r["message"] == {"text_hi": strings.get("fallback_weather"), "button_keys": []}
+    assert r["message"] == {"text_hi": strings.get("fallback_weather"), "button_keys": [], "buttons": []}
 
 
 def test_unknown_farm_is_404_and_bad_date_is_400(client, store, forecast, llm):
@@ -80,6 +82,7 @@ def test_morning_asks_about_frost(client, store):
     r = client.post("/agent/morning", json={"farm_id": "F-HIS-002", "night_date": NIGHT}, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("q_frost", name="Sunita")
     assert r["message"]["button_keys"] == ["btn_yes", "btn_no"]
+    assert [b["action"] for b in r["message"]["buttons"]] == ["frost_yes", "frost_no"]
 
 
 def test_morning_missed_frost_says_sorry_then_asks_action(client, store):
@@ -88,6 +91,7 @@ def test_morning_missed_frost_says_sorry_then_asks_action(client, store):
     assert r["done"] is False
     assert r["message"]["text_hi"].startswith(strings.get("learn_earlier"))
     assert strings.get("q_acted") in r["message"]["text_hi"]
+    assert [b["action"] for b in r["message"]["buttons"]] == ["acted_yes", "acted_no"]
 
 
 def test_morning_acted_says_thanks(client, store):
@@ -125,3 +129,9 @@ def test_onboard_spray_question_gets_ask_kvk(client):
 def test_onboard_mock(client):
     r = client.post("/agent/onboard", json={"chat_id": 123, "reply": "hello"}, headers=H).json()
     assert r["done"] is False and r["message"]["text_hi"] == strings.get("onboard_soon")
+
+
+def test_empty_reply_asks_to_tap_a_button(client, store):
+    body = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "morning", "reply": ""}
+    r = client.post("/agent/resume", json=body, headers=H).json()
+    assert r["done"] is False and r["message"]["text_hi"] == strings.get("voice_retry")
