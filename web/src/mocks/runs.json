@@ -23,8 +23,7 @@
         "risk": "WARN",
         "advice_ids": [
           "IRR_EVENING",
-          "SMOKE_NW",
-          "LIVESTOCK_IN"
+          "SMOKE_NW"
         ],
         "llm_reasoning": "Clear, calm night with air near 2C and soil near 0C; potato is fully sensitive. Rules already give WARN; no reason to raise further.",
         "message_hi": null,
@@ -34,7 +33,43 @@
         "feedback": {
           "frost_observed": true,
           "action_taken": true
-        }
+        },
+        "crop_stage": "flowering",
+        "sensitivity": 1.0,
+        "offset": 0,
+        "audio_url": null
+      },
+      {
+        "night_date": "DEMO_DATE-1",
+        "forecast_summary": {
+          "min_temp_c": 3.6,
+          "min_soil_temp_c": 2.4,
+          "avg_cloud_pct": 40,
+          "avg_wind_kmh": 4.1,
+          "avg_dew_gap_c": 1.8
+        },
+        "rule_points": 5,
+        "rule_score": 5.0,
+        "rule_reasons": [
+          "min 4C",
+          "calm wind",
+          "small dew gap"
+        ],
+        "risk": "WATCH",
+        "advice_ids": [],
+        "llm_reasoning": "rules only (LLM unavailable)",
+        "message_hi": null,
+        "sent": false,
+        "sent_at": null,
+        "audio_key": null,
+        "feedback": {
+          "frost_observed": false,
+          "action_taken": false
+        },
+        "crop_stage": "flowering",
+        "sensitivity": 1.0,
+        "offset": 0,
+        "audio_url": null
       }
     ]
   },
@@ -68,7 +103,11 @@
         "sent": false,
         "sent_at": null,
         "audio_key": null,
-        "feedback": null
+        "feedback": null,
+        "crop_stage": "vegetative",
+        "sensitivity": 0.7,
+        "offset": 0,
+        "audio_url": null
       }
     ]
   },
@@ -99,7 +138,11 @@
         "sent": false,
         "sent_at": null,
         "audio_key": null,
-        "feedback": null
+        "feedback": null,
+        "crop_stage": "flowering",
+        "sensitivity": 0.3,
+        "offset": 0,
+        "audio_url": null
       }
     ]
   },
@@ -131,7 +174,11 @@
         "sent": false,
         "sent_at": null,
         "audio_key": null,
-        "feedback": null
+        "feedback": null,
+        "crop_stage": "flowering",
+        "sensitivity": 1.0,
+        "offset": 0,
+        "audio_url": null
       }
     ]
   },
@@ -157,15 +204,19 @@
         ],
         "risk": "WARN",
         "advice_ids": [
-          "IRR_EVENING",
-          "COVER_YOUNG"
+          "COVER_YOUNG",
+          "SMOKE_NW"
         ],
         "llm_reasoning": "Chickpea is flowering (1.0). Score 7 is WARN.",
         "message_hi": null,
         "sent": true,
         "sent_at": "DEMO_DATET16:31:00+05:30",
         "audio_key": null,
-        "feedback": null
+        "feedback": null,
+        "crop_stage": "flowering",
+        "sensitivity": 1.0,
+        "offset": 0,
+        "audio_url": null
       }
     ]
   }

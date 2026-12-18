@@ -23,18 +23,18 @@ async function apiGet(path) {
 
 // GET /farms?date=YYYY-MM-DD -> {night_date, farms: [...]}
 export async function getFarms(date) {
-  if (USE_MOCKS) return farmsMock;
+  if (USE_MOCKS) return { ...farmsMock, night_date: date || farmsMock.night_date };
   const q = date ? `?date=${encodeURIComponent(date)}` : "";
   return apiGet(`/farms${q}`);
 }
 
-// GET /farms/{id}/runs -> {farm_id, runs: [...]}
+// GET /farms/{id}/runs -> {farm_id, runs: [...]}  (newest first)
 export async function getFarmRuns(farmId) {
   if (USE_MOCKS) return runsMock[farmId] || { farm_id: farmId, runs: [] };
   return apiGet(`/farms/${encodeURIComponent(farmId)}/runs`);
 }
 
-// GET /backtest -> {from, to, results: [...], summary: {...}}
+// GET /backtest -> newest backtest file, or {}
 export async function getBacktest() {
   if (USE_MOCKS) return backtestMock;
   return apiGet("/backtest");
