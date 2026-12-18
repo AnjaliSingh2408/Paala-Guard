@@ -8,3 +8,4 @@ mangum~=0.22
 uvicorn~=0.58
 pytest~=9.2
 python-dotenv~=1.2
+httpx~=0.29
