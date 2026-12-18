@@ -1,5 +1,5 @@
-export default function RiskBadge({ risk }) {
+export default function RiskBadge({ risk, big = false }) {
   const value = risk || "NO RUN";
-  const cls = risk ? `badge badge-${risk.toLowerCase()}` : "badge badge-none-run";
+  const cls = `badge ${risk ? `badge-${risk.toLowerCase()}` : "badge-none-run"}${big ? " badge-big" : ""}`;
   return <span className={cls}>{value}</span>;
 }

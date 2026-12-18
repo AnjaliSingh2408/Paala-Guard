@@ -1,49 +1,65 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { getFarms, USE_MOCKS } from "../api/client.js";
+import { useCallback, useEffect, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { getFarms } from "../api/client.js";
+import FarmMap from "../components/FarmMap.jsx";
 import RiskBadge from "../components/RiskBadge.jsx";
+import { DEFAULT_NIGHT } from "../lib/dates.js";
 
 export default function Dashboard() {
-  const [date, setDate] = useState(USE_MOCKS ? "DEMO_DATE" : "");
+  const [params, setParams] = useSearchParams();
+  const date = params.get("date") || DEFAULT_NIGHT;
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     setError(null);
+    setData(null);
     getFarms(date).then(setData).catch((e) => setError(e.message));
   }, [date]);
 
+  const open = useCallback((farmId) => navigate(`/farms/${farmId}?date=${date}`), [navigate, date]);
+  const counts = (data?.farms || []).reduce((c, f) => ({ ...c, [f.risk || "NO RUN"]: (c[f.risk || "NO RUN"] || 0) + 1 }), {});
+
   return (
     <section>
-      <h1>Dashboard</h1>
-      <label className="date-row">
-        Night date{" "}
-        <input value={date} onChange={(e) => setDate(e.target.value)} placeholder="YYYY-MM-DD" />
-      </label>
+      <div className="toolbar">
+        <h1>Frost risk for the night of</h1>
+        <input type="date" className="date-input" value={date} aria-label="Night date"
+               onChange={(e) => e.target.value && setParams({ date: e.target.value })} />
+      </div>
+      <p className="sub">The night starts at 18:00 on this date and ends at 08:00 the next morning (IST).</p>
 
       {error && <p className="error">Could not load farms: {error}</p>}
       {!data && !error && <p>Loading…</p>}
 
       {data && (
-        <div className="grid">
-          <table>
-            <thead>
-              <tr><th>Farmer</th><th>District</th><th>Crop</th><th>Risk</th><th>Score</th></tr>
-            </thead>
-            <tbody>
+        <>
+          <div className="counts">
+            {["WARN", "WATCH", "NONE", "NO RUN"].map((r) => (
+              <div key={r} className="count"><RiskBadge risk={r === "NO RUN" ? null : r} /> <b>{counts[r] || 0}</b></div>
+            ))}
+          </div>
+          <div className="grid">
+            <FarmMap farms={data.farms} onSelect={open} />
+            <ul className="farm-list">
               {data.farms.map((f) => (
-                <tr key={f.farm_id}>
-                  <td><Link to={`/farms/${f.farm_id}`}>{f.name || f.farm_id}</Link></td>
-                  <td>{f.district}</td>
-                  <td>{f.crop}</td>
-                  <td><RiskBadge risk={f.risk} /></td>
-                  <td>{f.rule_score ?? "–"}</td>
-                </tr>
+                <li key={f.farm_id}>
+                  <Link to={`/farms/${f.farm_id}?date=${date}`} className="farm-card">
+                    <div>
+                      <div className="farm-name">{f.name || f.farm_id}</div>
+                      <div className="farm-meta">{f.district} · {f.crop}{f.irrigation === false ? " · no irrigation" : ""}</div>
+                    </div>
+                    <div className="farm-risk">
+                      <RiskBadge risk={f.risk} />
+                      <div className="score">{f.rule_score ?? "–"}</div>
+                    </div>
+                  </Link>
+                </li>
               ))}
-            </tbody>
-          </table>
-          <div className="placeholder map">Map placeholder (Amazon Location / Leaflet)</div>
-        </div>
+            </ul>
+          </div>
+        </>
       )}
     </section>
   );
