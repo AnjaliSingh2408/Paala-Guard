@@ -72,6 +72,8 @@
     "gm per litre",
     "g/l"
   ],
+  "name_fallback": "किसान",
+  "onboard_soon": "पाला गार्ड जल्द ही शुरू हो रहा है। धन्यवाद!",
   "_romanised": {
     "forecast_prefix": "Mausam ke poorvanumaan ke anusaar,",
     "warn_intro": "{name} ji, aaj raat paala padne ka khatra hai. Taapmaan {min_temp} degree tak gir sakta hai.",
@@ -145,6 +147,8 @@
       "gram per litre",
       "gm per litre",
       "g/l"
-    ]
+    ],
+    "name_fallback": "Kisaan",
+    "onboard_soon": "Paala Guard jald hi shuru ho raha hai. Dhanyavaad!"
   }
 }

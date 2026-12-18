@@ -1,0 +1,7 @@
+*
+!agent/requirements.txt
+!agent/lambda_handler.py
+!agent/paalaguard/
+!shared/
+**/__pycache__
+**/.pytest_cache
