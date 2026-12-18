@@ -5,6 +5,8 @@ import io
 import json
 import shutil
 import subprocess
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import pytest
@@ -53,6 +55,9 @@ class FakeAWS:
 
     def put_object(self, Bucket, Key, Body, ContentType):
         self.objects[Key] = (Body, ContentType)
+
+    def get_object(self, Bucket, Key):
+        return {"Body": io.BytesIO(self.objects[Key][0])}
 
     def generate_presigned_url(self, op, Params, ExpiresIn):
         return f"https://s3.example/{Params['Key']}?expires={ExpiresIn}"
@@ -136,3 +141,69 @@ def test_wrong_key_and_bad_body(voice):
     assert call(mod, {"text": TEXT})[0] == 400
     assert call(mod, {"text_hi": "  "})[0] == 400
     assert call(mod, {"text_hi": "क" * 3001})[0] == 400
+
+
+# ---------- sending the voice note to Telegram (optional chat_id) ----------
+class Telegram(BaseHTTPRequestHandler):
+    url_ok = True
+    requests = []
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        ctype = self.headers["Content-Type"]
+        Telegram.requests.append((self.path, ctype, body))
+        ok = Telegram.url_ok if ctype.startswith("application/x-www-form-urlencoded") else True
+        self.send_response(200 if ok else 400)
+        self.end_headers()
+        self.wfile.write(json.dumps({"ok": ok}).encode())
+
+    def log_message(self, *a):
+        pass
+
+
+@pytest.fixture()
+def telegram(monkeypatch):
+    server = HTTPServer(("127.0.0.1", 0), Telegram)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    Telegram.url_ok, Telegram.requests = True, []
+    monkeypatch.setenv("TELEGRAM_API_BASE", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:TEST")
+    yield Telegram
+    server.shutdown()
+
+
+def test_without_chat_id_nothing_is_sent(voice, telegram):
+    mod, _ = voice
+    status, body = call(mod, {"text_hi": TEXT})
+    assert "sent" not in body and telegram.requests == []
+
+
+def test_send_voice_by_url(voice, telegram):
+    mod, _ = voice
+    status, body = call(mod, {"text_hi": TEXT, "chat_id": 111111111})
+    assert body["sent"] is True and body["sent_by"] == "url"
+    path, ctype, form = telegram.requests[0]
+    assert path == "/bot123:TEST/sendVoice" and b"chat_id=111111111" in form and b"voice=https" in form
+
+
+def test_send_voice_falls_back_to_upload(voice, telegram):
+    mod, aws = voice
+    telegram.url_ok = False
+    status, body = call(mod, {"text_hi": TEXT, "chat_id": "111111111"})
+    assert body["sent"] is True and body["sent_by"] == "upload"
+    _, ctype, data = telegram.requests[1]
+    assert ctype.startswith("multipart/form-data") and b'name="voice"; filename="warning.ogg"' in data
+    assert b"OggS" in data and b"111111111" in data
+
+
+def test_telegram_down_means_sent_false_but_audio_returned(voice, monkeypatch):
+    mod, _ = voice
+    monkeypatch.setenv("TELEGRAM_API_BASE", "http://127.0.0.1:1")
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:TEST")
+    status, body = call(mod, {"text_hi": TEXT, "chat_id": 5})
+    assert status == 200 and body["sent"] is False and body["audio_key"].startswith("audio/")
+
+
+def test_bad_chat_id_is_400(voice):
+    mod, _ = voice
+    assert call(mod, {"text_hi": TEXT, "chat_id": "abc"})[0] == 400

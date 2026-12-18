@@ -74,6 +74,7 @@
   ],
   "name_fallback": "किसान",
   "onboard_soon": "पाला गार्ड जल्द ही शुरू हो रहा है। धन्यवाद!",
+  "voice_retry": "माफ़ कीजिए, आपकी आवाज़ समझ नहीं आई। कृपया नीचे दिया गया बटन दबाएँ।",
   "_romanised": {
     "forecast_prefix": "Mausam ke poorvanumaan ke anusaar,",
     "warn_intro": "{name} ji, aaj raat paala padne ka khatra hai. Taapmaan {min_temp} degree tak gir sakta hai.",
@@ -149,6 +150,7 @@
       "g/l"
     ],
     "name_fallback": "Kisaan",
-    "onboard_soon": "Paala Guard jald hi shuru ho raha hai. Dhanyavaad!"
+    "onboard_soon": "Paala Guard jald hi shuru ho raha hai. Dhanyavaad!",
+    "voice_retry": "Maaf kijiye, aapki aawaaz samajh nahin aayi. Kripya neeche diya gaya button dabaayein."
   }
 }

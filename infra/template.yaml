@@ -15,6 +15,7 @@ Parameters:
     Type: String
     Default: paalaguard/internal
     Description: Secrets Manager name (keys internal_key, n8n_webhook_secret). Created by scripts/create_secrets.sh, never here.
+<<<<<<< Updated upstream
   BedrockModelId:
     Type: String
     Default: ""
@@ -30,6 +31,12 @@ Parameters:
   GuardrailVersion:
     Type: String
     Default: DRAFT
+=======
+  N8nBaseUrl:
+    Type: String
+    Description: n8n base URL, e.g. https://n8n.example.com (no trailing slash). Schedules call <base>/webhook/wf2-evening and wf3-morning.
+    Default: https://n8n.example.com
+>>>>>>> Stashed changes
   N8nWf1Url:
     Type: String
     Description: n8n WF1 production webhook URL, e.g. https://n8n.example.com/webhook/wf1-inbound
@@ -196,6 +203,7 @@ Resources:
       GenerateSecret: false
       ExplicitAuthFlows:
         - ALLOW_USER_SRP_AUTH
+        - ALLOW_USER_PASSWORD_AUTH          # for `aws cognito-idp initiate-auth` in tests
         - ALLOW_REFRESH_TOKEN_AUTH
       PreventUserExistenceErrors: ENABLED
 
@@ -407,6 +415,7 @@ Resources:
             Path: /voice/listen/{job_id}
             Method: GET
 
+<<<<<<< Updated upstream
   # ---------- Agent: ANY /agent/{proxy+} (FastAPI + LangGraph), container image from agent/Dockerfile ----------
   AgentFunction:
     Type: AWS::Serverless::Function
@@ -418,11 +427,116 @@ Resources:
       PackageType: Image
       Timeout: 29                           # HTTP API stops waiting at 30 s; the graph budget is 20 s
       MemorySize: 1024
+=======
+  # ---------- Schedules: EventBridge Scheduler (IST) -> trigger_n8n -> n8n WF2 / WF3 ----------
+  SchedulerDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-schedules-dlq"
+      MessageRetentionPeriod: 1209600
+      SqsManagedSseEnabled: true
+
+  TriggerN8nFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/trigger_n8n/
+      Runtime: python3.12
+      Handler: handler.handler
+      Timeout: 15
+      MemorySize: 128
+      Environment:
+        Variables:
+          N8N_BASE_URL: !Ref N8nBaseUrl
+          N8N_SECRET_ID: !Ref InternalSecretName
+      EventInvokeConfig:                    # Scheduler invokes asynchronously: function errors retry here
+        MaximumRetryAttempts: 2
+        MaximumEventAgeInSeconds: 3600
+        DestinationConfig:
+          OnFailure:
+            Type: SQS
+            Destination: !GetAtt SchedulerDLQ.Arn
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt SchedulerDLQ.QueueName
+      Events:
+        Evening:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub "${AWS::StackName}-evening-1630-ist"
+            ScheduleExpression: cron(30 16 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            Input: !Sub '{"url": "${N8nBaseUrl}/webhook/wf2-evening", "body": {}}'
+            RetryPolicy:                    # delivery failures (e.g. throttling)
+              MaximumRetryAttempts: 2
+              MaximumEventAgeInSeconds: 3600
+            DeadLetterConfig:
+              Arn: !GetAtt SchedulerDLQ.Arn
+        Morning:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub "${AWS::StackName}-morning-0730-ist"
+            ScheduleExpression: cron(30 7 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            Input: !Sub '{"url": "${N8nBaseUrl}/webhook/wf3-morning", "body": {}}'
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+              MaximumEventAgeInSeconds: 3600
+            DeadLetterConfig:
+              Arn: !GetAtt SchedulerDLQ.Arn
+
+  # ---------- Internal API for n8n (X-Internal-Key; includes chat_id) ----------
+  InternalApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/internal_api/
+      Runtime: python3.12
+      Handler: handler.handler
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          FARMS_TABLE: !Ref FarmsTable
+          RUNS_TABLE: !Ref RunsTable
+          INTERNAL_SECRET_ID: !Ref InternalSecretName
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Scan
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub "${RunsTable.Arn}/index/by_night"
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+      Events:
+        FarmsForRun:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: /internal/farms-for-run, Method: GET}
+        Runs:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: /internal/runs, Method: GET}
+
+  # ---------- Dashboard API (Cognito JWT; never returns chat_id) ----------
+  DashboardApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/dashboard_api/
+      Runtime: python3.12
+      Handler: handler.handler
+      Timeout: 15
+      MemorySize: 256
+>>>>>>> Stashed changes
       Environment:
         Variables:
           FARMS_TABLE: !Ref FarmsTable
           RUNS_TABLE: !Ref RunsTable
           FEEDBACK_TABLE: !Ref FeedbackTable
+<<<<<<< Updated upstream
           CHECKPOINTS_TABLE: !Ref CheckpointsTable
           BEDROCK_MODEL_ID: !Ref BedrockModelId
           BEDROCK_FALLBACK_MODEL_ID: !Ref BedrockFallbackModelId
@@ -475,6 +589,42 @@ Resources:
             ApiId: !Ref HttpApi
             Path: /agent/{proxy+}
             Method: ANY
+=======
+          AUDIO_BUCKET: !Ref AudioBucket
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:Scan, dynamodb:GetItem]
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource:
+                - !GetAtt RunsTable.Arn
+                - !Sub "${RunsTable.Arn}/index/by_night"
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt FeedbackTable.Arn
+            - Effect: Allow
+              Action: s3:GetObject
+              Resource:
+                - !Sub "${AudioBucket.Arn}/audio/*"
+                - !Sub "${AudioBucket.Arn}/backtest/*"
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt AudioBucket.Arn
+              Condition:
+                StringLike: {"s3:prefix": ["backtest/*"]}
+      Events:
+        Farms:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: /farms, Method: GET, Auth: {Authorizer: CognitoJwt}}
+        FarmRuns:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: "/farms/{id}/runs", Method: GET, Auth: {Authorizer: CognitoJwt}}
+        Backtest:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: /backtest, Method: GET, Auth: {Authorizer: CognitoJwt}}
+>>>>>>> Stashed changes
 
 Outputs:
   ApiUrl:
@@ -502,6 +652,8 @@ Outputs:
     Value: !Ref TelegramQueue
   TelegramDLQUrl:
     Value: !Ref TelegramDLQ
+  SchedulerDLQUrl:
+    Value: !Ref SchedulerDLQ
   UserPoolId:
     Value: !Ref UserPool
   UserPoolClientId:
