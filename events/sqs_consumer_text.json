@@ -1,0 +1,18 @@
+{
+  "Records": [
+    {
+      "messageId": "11111111-1111-1111-1111-111111111111",
+      "receiptHandle": "test",
+      "body": "{\"update_id\": 100000001, \"message\": {\"message_id\": 1, \"date\": 1767000000, \"chat\": {\"id\": 111111111, \"type\": \"private\", \"first_name\": \"Test\"}, \"from\": {\"id\": 111111111, \"is_bot\": false, \"first_name\": \"Test\"}, \"text\": \"hello\"}}",
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1767000000000"
+      },
+      "messageAttributes": {},
+      "md5OfBody": "",
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:us-east-1:000000000000:paalaguard-telegram",
+      "awsRegion": "us-east-1"
+    }
+  ]
+}
