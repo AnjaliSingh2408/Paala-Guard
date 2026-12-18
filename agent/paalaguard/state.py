@@ -28,3 +28,7 @@ class FarmRunState(TypedDict, total=False):
     message_key_list: list[str]
     morning_followup: bool
     sent_at: Optional[str]
+    segments: list[str]             # the fixed sentences allowed in tonight's message
+    compose_attempts: int
+    guard_ok: bool
+    guard_note: str

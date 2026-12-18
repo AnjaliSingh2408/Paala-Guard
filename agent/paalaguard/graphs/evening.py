@@ -4,7 +4,11 @@ load_farm -> fetch_forecast -> rule_risk_score -> llm_assess -> route
   NONE  -> log_decision -> END
   WATCH -> log_decision (morning_followup) -> END
   WARN  -> select_advice -> compose_message -> guard_check -> log_decision -> END
+                                 ^________________|  (guard failed: compose once more; 2nd failure -> plain template)
 load_farm goes straight to END when a warning was already sent for this night.
+
+The farmer's message is built ONLY from shared/strings_hi.json. Bedrock may pick advice ids from the
+allowed list and (if COMPOSE_WITH_LLM=1) choose the order/join of the fixed sentences. It never writes text.
 
 Fail safe: weather missing -> rules-only with the fallback_weather template;
 LLM missing/invalid -> rule risk, llm_reasoning "rules only (LLM unavailable)".
@@ -20,7 +24,8 @@ from zoneinfo import ZoneInfo
 
 from langgraph.graph import END, START, StateGraph
 
-from .. import strings, weather
+from .. import guard, strings, weather
+from ..advice import allowed_advice, get_advice
 from ..crops import crop_stage, sensitivity
 from ..rules import forecast_summary, max_risk, rule_risk_score as score_rules
 from ..state import FarmRunState
@@ -35,6 +40,11 @@ BEDROCK_TIMEOUT_S = 8
 MIN_LLM_TIME_S = 3.0          # do not start a Bedrock call with less time than this left
 SEND_WHEN_WEATHER_MISSING = True   # send the fixed fallback_weather text when Open-Meteo fails
 RULES_ONLY = "rules only (LLM unavailable)"
+TASK_TIMEOUT_S = 5            # advice / compose calls are small
+GUARDRAIL_TIMEOUT_S = 3
+MAX_ADVICE = 2
+MAX_COMPOSE_ATTEMPTS = 2
+COMPOSE_WITH_LLM = os.environ.get("COMPOSE_WITH_LLM", "0") == "1"
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 IST = ZoneInfo("Asia/Kolkata")
 
@@ -90,7 +100,7 @@ def rule_risk_score(state: FarmRunState) -> dict:
 
 # ----- LLM -----
 SYSTEM_PROMPT = (
-    "You review a rule-based frost risk decision for one farm in north India for tonight. "
+    "TASK=assess. You review a rule-based frost risk decision for one farm in north India for tonight. "
     "Risk levels in order: NONE < WATCH < WARN. You may keep or RAISE the rule risk, never lower it. "
     "Raise it only with a concrete reason from the inputs (for example a crop stage that is very "
     "sensitive, or recent nights where frost was observed). Do not give farming advice and never "
@@ -150,40 +160,127 @@ def _content_text(msg) -> str:
     return str(content)
 
 
-def llm_assess(state: FarmRunState) -> dict:
-    rules_only = {"llm_reasoning": RULES_ONLY, "risk": state["rule_risk"]}
-    if not state["weather_available"]:
-        return {"llm_reasoning": "rules only (weather unavailable)"}
+def bedrock_json(state: FarmRunState, system: str, human: str, timeout_s: float) -> dict | None:
+    """Call BEDROCK_MODEL_ID; on ValidationException/AccessDenied retry once with the fallback model.
+    Returns the parsed JSON object, or None on any failure or when the time budget is used up."""
     models = [m for m in (os.environ.get("BEDROCK_MODEL_ID"), os.environ.get("BEDROCK_FALLBACK_MODEL_ID")) if m]
-    messages = [("system", SYSTEM_PROMPT), ("human", _llm_input(state))]
     for i, model_id in enumerate(models[:2]):
         left = _left(state) - 1.0          # keep 1 s for logging the decision
         if left < MIN_LLM_TIME_S:
             log.warning("no time left for Bedrock (%.1f s)", left)
-            return rules_only
+            return None
         try:
-            out = make_llm(model_id, min(BEDROCK_TIMEOUT_S, left)).invoke(messages)
-            llm_risk, reasoning = parse_llm_json(_content_text(out))
-            return {"risk": max_risk(state["rule_risk"], llm_risk), "llm_reasoning": reasoning}
-        except Exception as exc:  # noqa: BLE001 - any failure keeps the rule risk
+            out = make_llm(model_id, min(timeout_s, left)).invoke([("system", system), ("human", human)])
+            text = _content_text(out)
+            match = re.search(r"\{.*\}", text, re.DOTALL)
+            if not match:
+                raise ValueError("no JSON object in LLM output")
+            return json.loads(match.group(0))
+        except Exception as exc:  # noqa: BLE001 - every failure has a deterministic fallback
             log.warning("Bedrock %s failed: %s", model_id, _error_code(exc))
             if i == 0 and _is_model_access_error(exc):
-                continue                    # retry once with the Nova fallback
-            return rules_only
-    return rules_only
+                continue
+            return None
+    return None
 
 
-# ----- WARN branch (placeholders) -----
+def llm_assess(state: FarmRunState) -> dict:
+    rules_only = {"llm_reasoning": RULES_ONLY, "risk": state["rule_risk"]}
+    if not state["weather_available"]:
+        return {"llm_reasoning": "rules only (weather unavailable)"}
+    data = bedrock_json(state, SYSTEM_PROMPT, _llm_input(state), BEDROCK_TIMEOUT_S)
+    if data is None:
+        return rules_only
+    try:
+        llm_risk, reasoning = parse_llm_json(json.dumps(data))
+    except ValueError:
+        return rules_only
+    return {"risk": max_risk(state["rule_risk"], llm_risk), "llm_reasoning": reasoning}
+
+
+# ----- WARN branch -----
+ADVICE_PROMPT = (
+    "TASK=advice. Choose the frost protection steps for one farm tonight. You may ONLY choose ids from "
+    "the allowed list you are given; never invent advice and never mention chemicals. Choose at most 2, "
+    'most useful first. Answer with ONLY JSON: {"advice_ids": ["ID", ...]}'
+)
+COMPOSE_PROMPT = (
+    "TASK=compose. You get numbered fixed Hindi sentences for a frost warning. You may NOT change, add or "
+    "translate any text. Choose only the ORDER of the segment ids (use every id exactly once; S1 is the "
+    'greeting and normally comes first) and the join: "newline" or "space". Answer with ONLY JSON: '
+    '{"order": ["S1", "S2", ...], "join": "newline"}'
+)
+
+
 def select_advice(state: FarmRunState) -> dict:
-    return {}  # TODO: allowed_advice(farm, crop_stage) -> advice_ids
+    allowed = allowed_advice(state["farm"], state["crop_stage"])
+    ids = [a["advice_id"] for a in allowed]
+    if not ids:
+        return {"advice_ids": []}
+    human = json.dumps({
+        "allowed": [{"advice_id": a["advice_id"], "title_en": a["title_en"]} for a in allowed],
+        "crop": state["farm"]["crop"], "crop_stage": state["crop_stage"],
+        "rule_reasons": state["rule_reasons"],
+    })
+    data = bedrock_json(state, ADVICE_PROMPT, human, TASK_TIMEOUT_S) or {}
+    chosen = data.get("advice_ids") if isinstance(data.get("advice_ids"), list) else []
+    valid = [a for a in dict.fromkeys(chosen) if a in ids][:MAX_ADVICE]   # keep only allowed, no repeats
+    return {"advice_ids": valid or [ids[0]]}
+
+
+def _segments(state: FarmRunState) -> tuple[list[str], list[str]]:
+    """The fixed sentences of tonight's warning and their string keys (template order)."""
+    farm = state["farm"]
+    name = farm.get("name") or strings.get("name_fallback")
+    min_temp = round(min(state["forecast"]["temperature_2m"])) + 0     # +0 turns -0 into 0
+    intro = strings.get("forecast_prefix") + " " + strings.get("warn_intro", name=name, min_temp=min_temp)
+    keys = ["forecast_prefix", "warn_intro"]
+    segments = [intro]
+    for advice_id in state.get("advice_ids", []):
+        key = get_advice(advice_id)["text_key"]
+        keys.append(key)
+        segments.append(strings.get(key))
+    return segments, keys
+
+
+def plain_template(state: FarmRunState) -> tuple[str, list[str]]:
+    segments, keys = _segments(state)
+    return "\n".join(segments), keys
 
 
 def compose_message(state: FarmRunState) -> dict:
-    return {}  # TODO: build message_hi + message_key_list from strings_hi.json
+    attempts = state.get("compose_attempts", 0) + 1
+    segments, keys = _segments(state)
+    message, _ = plain_template(state)
+    if COMPOSE_WITH_LLM and len(segments) > 1:
+        numbered = {f"S{i + 1}": seg for i, seg in enumerate(segments)}
+        data = bedrock_json(state, COMPOSE_PROMPT, json.dumps(numbered, ensure_ascii=False), TASK_TIMEOUT_S) or {}
+        order, join = data.get("order"), {"newline": "\n", "space": " "}.get(data.get("join"))
+        if isinstance(order, list) and sorted(order) == sorted(numbered) and join:
+            message = join.join(numbered[o] for o in order)
+    return {"message_hi": message, "message_key_list": keys, "segments": segments,
+            "compose_attempts": attempts}
 
 
 def guard_check(state: FarmRunState) -> dict:
-    return {}  # TODO: chemical words, allowed advice ids, one message per night
+    message = state.get("message_hi") or ""
+    ok, note = guard.code_check(message, state.get("segments", []))
+    if ok:
+        if _left(state) >= GUARDRAIL_TIMEOUT_S + 1:
+            try:
+                ok, note = guard.apply_guardrail(message, GUARDRAIL_TIMEOUT_S)
+            except Exception as exc:  # noqa: BLE001 - text is fixed strings that already passed the code check
+                note = f"guardrail unavailable ({_error_code(exc)[:60]}), code check only"
+        else:
+            note = "no time for guardrail, code check only"
+    if ok:
+        return {"guard_ok": True, "guard_note": note}
+    log.warning("guard rejected attempt %s: %s", state.get("compose_attempts"), note)
+    if state.get("compose_attempts", 0) < MAX_COMPOSE_ATTEMPTS:
+        return {"guard_ok": False, "guard_note": note}
+    template, keys = plain_template(state)      # 2 failures: send the plain fixed template
+    return {"guard_ok": True, "guard_note": f"plain template after {MAX_COMPOSE_ATTEMPTS} failures ({note})",
+            "message_hi": template, "message_key_list": keys}
 
 
 def log_decision(state: FarmRunState) -> dict:
@@ -220,6 +317,10 @@ def after_load(state: FarmRunState) -> str:
     return "done" if state["already_sent"] else "go"
 
 
+def after_guard(state: FarmRunState) -> str:
+    return "ok" if state.get("guard_ok") else "retry"
+
+
 def by_risk(state: FarmRunState) -> str:
     return "WARN" if state["risk"] == "WARN" else "OTHER"
 
@@ -238,7 +339,7 @@ def build_graph():
     g.add_conditional_edges("llm_assess", by_risk, {"WARN": "select_advice", "OTHER": "log_decision"})
     g.add_edge("select_advice", "compose_message")
     g.add_edge("compose_message", "guard_check")
-    g.add_edge("guard_check", "log_decision")
+    g.add_conditional_edges("guard_check", after_guard, {"ok": "log_decision", "retry": "compose_message"})
     g.add_edge("log_decision", END)
     return g.compile()
 

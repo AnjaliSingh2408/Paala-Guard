@@ -53,21 +53,21 @@ def test_watch_is_marked_for_morning(store, forecast, llm):
 def test_validation_error_retries_once_with_nova(store, forecast, llm):
     llm.script["claude-primary"] = client_error("ValidationException")
     st = run()
-    assert [m for m, _ in llm.calls] == ["claude-primary", "nova-fallback"]
+    assert llm.task_calls() == ["claude-primary", "nova-fallback"]
     assert st["llm_reasoning"] == "Nova says WARN."
 
 
 def test_access_denied_retries_once_with_nova(store, forecast, llm):
     llm.script["claude-primary"] = client_error("AccessDeniedException")
     run()
-    assert [m for m, _ in llm.calls] == ["claude-primary", "nova-fallback"]
+    assert llm.task_calls() == ["claude-primary", "nova-fallback"]
 
 
 def test_other_errors_keep_rule_risk_without_fallback(store, forecast, llm):
     forecast(MILD_WATCH)
     llm.script["claude-primary"] = client_error("ThrottlingException")
     st = run()
-    assert [m for m, _ in llm.calls] == ["claude-primary"]
+    assert llm.task_calls() == ["claude-primary"]
     assert st["risk"] == "WATCH" and st["llm_reasoning"] == evening.RULES_ONLY
 
 
@@ -107,7 +107,7 @@ def test_llm_input_has_farm_facts_and_last_3_runs(store, forecast, llm):
 
 def test_bedrock_timeout_is_at_most_8s(store, forecast, llm):
     run()
-    assert all(t <= 8 for _, t in llm.calls)
+    assert all(t <= 8 for _, t, _ in llm.calls)
 
 
 def test_no_llm_call_when_time_budget_is_used_up(store, forecast, llm, monkeypatch):
@@ -128,19 +128,13 @@ def test_weather_failure_is_rules_only_with_fallback_text(store, forecast, llm):
 
 
 # ---------- sending ----------
-def test_warn_without_composed_message_is_not_sent(store, forecast, llm):
-    st = run()  # compose_message is still a placeholder
-    assert st["risk"] == "WARN" and st["send"] is False
-    assert store.get_run("F-AGR-001", NIGHT)["sent"] is False
-
-
-def test_warn_with_message_sets_sent_and_sent_at(store, forecast, llm, with_message):
+def test_warn_with_message_sets_sent_and_sent_at(store, forecast, llm):
     st = run()
     row = store.get_run("F-AGR-001", NIGHT)
     assert st["send"] is True and row["sent"] is True and row["sent_at"].endswith("+05:30")
 
 
-def test_only_one_warning_per_farm_per_night(store, forecast, llm, with_message):
+def test_only_one_warning_per_farm_per_night(store, forecast, llm):
     assert run()["send"] is True
     calls_before = len(llm.calls)
     second = run()
@@ -149,14 +143,14 @@ def test_only_one_warning_per_farm_per_night(store, forecast, llm, with_message)
     assert store.get_run("F-AGR-001", NIGHT)["sent"] is True
 
 
-def test_concurrent_send_is_blocked_by_conditional_write(store, forecast, llm, with_message, monkeypatch):
+def test_concurrent_send_is_blocked_by_conditional_write(store, forecast, llm, monkeypatch):
     def put_run(item, only_if_not_sent=False):
         raise AlreadySent()
     monkeypatch.setattr(store, "put_run", put_run)
     assert run()["send"] is False
 
 
-def test_paused_farm_is_not_sent(store, forecast, llm, with_message):
+def test_paused_farm_is_not_sent(store, forecast, llm):
     store.farms["F-AGR-001"] = {**store.farms["F-AGR-001"], "paused": True}
     st = run()
     assert st["risk"] == "WARN" and st["send"] is False
