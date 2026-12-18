@@ -3,6 +3,14 @@
 Single source of truth for P1 (agent), P2 (AWS backend) and P3 (frontend + n8n).
 **This file changes only by pull request.** Items marked **(proposed)** were not in the original brief; confirm or change them in review.
 
+**Changelog (this PR):**
+- **Tables:** Checkpoints now uses the `langgraph-checkpoint-aws` PK/SK key layout. Runs gains `morning_followup`, and AdviceLibrary gains `title_en`, with keys `adv_*` and `ask_kvk`.
+- **Messages:** every message now carries `buttons[{key, text_hi, action}]`.
+- **Voice:** `/voice/speak` takes an optional `chat_id` (and then sends the voice note itself). Both `/voice/*` routes answer HTTP 200 with `fallback:true` on failure.
+- **New routes:** `/internal/*` for n8n, the n8n webhooks, and the schedules.
+- **Secrets:** `n8n_webhook_secret` is in `paalaguard/internal`.
+- **Data:** seed farms now have lat/lon, and DEMO_DATE comes from `shared/seed/demo.json`.
+
 Region: `us-east-1`. All times are Asia/Kolkata (IST, `+05:30`). All dates are `YYYY-MM-DD`.
 
 ---
@@ -46,7 +54,8 @@ All tables are on-demand. In boto3, numbers come back as `Decimal`.
 | `message_hi` | | S | Final Hindi text that was sent or would be sent |
 | `sent` | | BOOL | At most one `true` per farm per `night_date` |
 | `sent_at` | | S \| NULL | ISO 8601 with `+05:30` |
-| `audio_key` | | S \| NULL | S3 key of the OGG/Opus voice note |
+| `audio_key` | | S \| NULL | S3 key of the OGG/Opus voice note. If null, the dashboard derives `audio/<sha256(message_hi)>.ogg` |
+| `morning_followup` | | BOOL | `true` when risk is WATCH or WARN: WF3 asks the morning question |
 
 **GSI `by_night`**: PK `night_date`, projection ALL.
 
@@ -64,23 +73,30 @@ All tables are on-demand. In boto3, numbers come back as `Decimal`.
 
 ### 1.4 AdviceLibrary
 
+Source of truth: `agent/paalaguard/data/advice_library.json` (seeded into the table by `scripts/seed_tables.py`).
+
 | Attribute | Key | Type | Notes |
 |---|---|---|---|
 | `advice_id` | PK | S | `IRR_EVENING` \| `SMOKE_NW` \| `COVER_YOUNG` \| `LIVESTOCK_IN` \| `ASK_KVK` |
-| `crops` | | L(S) | Crops this advice applies to; `["*"]` = all **(proposed)** |
+| `title_en` | | S | Short English title (dashboard, LLM prompt) |
+| `crops` | | L(S) | Crops this advice applies to; `["*"]` = all |
 | `requirements` | | L(S) | Subset of `["irrigation","livestock"]` (farm must have each) |
-| `text_key` | | S | Key in `shared/strings_hi.json` |
-| `source_url` | | S | Reference for the advice |
+| `text_key` | | S | Key in `shared/strings_hi.json`: `adv_<ADVICE_ID>`, or `ask_kvk` |
+| `source_url` | | S \| NULL | Reference for the advice (`null` for `ASK_KVK`) |
 
-Non-chemical advice only. `ASK_KVK` is the fixed reply to any spray, medicine or dose question.
+Non-chemical advice only. `ASK_KVK` is the fixed reply to any spray, medicine or dose question; it is never chosen as frost advice. At most 2 advice items per warning.
 
 ### 1.5 Checkpoints
 
+Table `<stack>-LangGraphCheckpoints`, written by **langgraph-checkpoint-aws** (`DynamoDBSaver`, compressed, no S3 offload).
+
 | Attribute | Key | Type | Notes |
 |---|---|---|---|
-| `thread_id` | PK | S | `<farm_id>#<night_date>#<flow>`, flow = `onboard` \| `evening` \| `morning` |
+| `PK` | PK | S | Set by the package; contains `thread_id` = `<farm_id>#<night_date>#<flow>`, flow = `onboard` \| `evening` \| `morning` |
+| `SK` | SK | S | Set by the package |
+| `ttl` | | N | Expiry (epoch seconds), 30 days |
 
-All other attributes are owned by the LangGraph checkpointer (P1).
+All other attributes are owned by the package (P1). An evening run writes ~120 small items (largest ~4 KB).
 
 ### 1.6 AudioCache
 
@@ -98,7 +114,7 @@ All other attributes are owned by the LangGraph checkpointer (P1).
 | `night_date` | The date of the **evening** a night starts. The risk window is 18:00 on `night_date` to 08:00 on `night_date + 1`, IST |
 | Evening flow (16:30 IST) | `night_date` = today |
 | Morning flow (07:30 IST) | `night_date` = **yesterday** |
-| `DEMO_DATE` | `TBD` – filled in step T5b. It must be a real past frost night chosen from data. Never assume that a date had frost |
+| `DEMO_DATE` | Stored in `shared/seed/demo.json` (`{"demo_date", "why"}`), picked with `scripts/find_demo_nights.py --pick`. It must be a real past frost night chosen from data (Historical Forecast WARN + ERA5 check). Never assume that a date had frost. `/agent/*` accepts the literal `"DEMO_DATE"` and resolves it from that file |
 
 ---
 
@@ -108,29 +124,48 @@ All other attributes are owned by the LangGraph checkpointer (P1).
 
 | Kind | Header | Used by |
 |---|---|---|
-| Internal | `X-Internal-Key: <value>`, value in Secrets Manager `paalaguard/internal` | n8n → `/agent/*`, `/voice/*` |
-| Cognito JWT | `Authorization: Bearer <Cognito ID token>` | Dashboard → `/farms*`, `/backtest`, `/simulate/*` |
-| Telegram | `X-Telegram-Bot-Api-Secret-Token` (the `secret_token` set in `setWebhook`, stored in Secrets Manager `paalaguard/telegram`) **(proposed)** | Telegram → `/telegram/webhook` |
+| Internal | `X-Internal-Key: <internal_key>` from Secrets Manager `paalaguard/internal` | n8n → `/agent/*`, `/voice/*`, `/internal/*` |
+| Cognito JWT | `Authorization: Bearer <Cognito ID token>` (HTTP API JWT authorizer) | Dashboard → `/farms*`, `/backtest`, `/simulate/*` |
+| Telegram | `X-Telegram-Bot-Api-Secret-Token` = `webhook_secret` in `paalaguard/telegram` (set by `scripts/set_telegram_webhook.sh`) | Telegram → `/telegram/webhook` |
+| n8n webhooks | `X-N8N-Secret` = `n8n_webhook_secret` in `paalaguard/internal` | telegram-worker, trigger_n8n → n8n WF1/WF2/WF3 |
 
-Never put secrets in frontend env vars. Requests and responses are `Content-Type: application/json`.
+Never put secrets in frontend env vars. Requests and responses are `Content-Type: application/json`. **`chat_id` appears only on internal routes**, never on dashboard routes.
+
+#### Message object (all `/agent/*` replies)
+```json
+{"text_hi": "...", "button_keys": ["btn_yes", "btn_no"],
+ "buttons": [{"key": "btn_yes", "text_hi": "हाँ", "action": "frost_yes"},
+             {"key": "btn_no",  "text_hi": "नहीं", "action": "frost_no"}]}
+```
+n8n builds `callback_data = <action>|<farm_id>|<night_date>` (§5) and uses `text_hi` as the button label. n8n never stores Hindi text.
 
 ### 3.1 Summary
 
 | Method | Path | Owner | Auth | Sync/Async |
 |---|---|---|---|---|
+| GET | `/health` | P2 | none | Sync |
 | POST | `/telegram/webhook` | P2 | Telegram secret | Sync (enqueues to SQS) |
-| POST | `/agent/onboard` | P1 | X-Internal-Key | Sync |
-| POST | `/agent/evening` | P1 | X-Internal-Key | Sync |
-| POST | `/agent/morning` | P1 | X-Internal-Key | Sync |
-| POST | `/agent/resume` | P1 | X-Internal-Key | Sync |
+| ANY | `/agent/{proxy+}`: `onboard`, `evening`, `morning`, `resume` | P1 | X-Internal-Key | Sync (≤ 25 s; graph budget 20 s) |
 | POST | `/voice/speak` | P2 | X-Internal-Key | Sync |
 | POST | `/voice/listen` | P2 | X-Internal-Key | Async (returns `job_id`) |
 | GET | `/voice/listen/{job_id}` | P2 | X-Internal-Key | Sync (poll) |
+| GET | `/internal/farms-for-run` | P2 | X-Internal-Key | Sync |
+| GET | `/internal/runs?night_date=` | P2 | X-Internal-Key | Sync |
 | GET | `/farms?date=` | P2 | Cognito JWT | Sync |
 | GET | `/farms/{id}/runs` | P2 | Cognito JWT | Sync |
 | GET | `/backtest` | P2 | Cognito JWT | Sync |
-| POST | `/simulate/evening?date=` | P2 | Cognito JWT | Async (202) |
-| POST | `/simulate/reply` | P2 | Cognito JWT | Sync |
+| POST | `/simulate/evening?date=` | P2 | Cognito JWT | Async (202), not built yet |
+| POST | `/simulate/reply` | P2 | Cognito JWT | Sync, not built yet |
+
+n8n webhooks (header `X-N8N-Secret`, all answer at once):
+
+| Webhook | Called by | Body |
+|---|---|---|
+| `POST /webhook/wf1-inbound` | telegram-worker Lambda (from SQS) | one Telegram Update |
+| `POST /webhook/wf2-evening` | trigger_n8n, schedule `cron(30 16 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: today IST) |
+| `POST /webhook/wf3-morning` | trigger_n8n, schedule `cron(30 7 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: yesterday IST) |
+
+Schedules: EventBridge Scheduler → `trigger_n8n` Lambda (Scheduler cannot call HTTP URLs). 2 delivery retries + 2 async-invoke retries, then SQS `<stack>-schedules-dlq`.
 
 ### 3.2 POST /telegram/webhook
 
@@ -169,7 +204,9 @@ Response `200`:
  "send": true,
  "message": {"text_hi": "...", "button_keys": ["btn_ack", "btn_more"]}}
 ```
-- `send` is `false` (and `message` is `null`) when `risk` is `NONE`, the farm is `paused`, or `Runs.sent` is already `true` for this `night_date`.
+- `send` is `false` (and `message` is `null`) when `risk` is not `WARN`, the farm is `paused`, or `Runs.sent` is already `true` for this `night_date` (at most one warning per farm per night).
+- `message.buttons` actions: `ack`, `more`.
+- Weather unavailable: `risk` `WATCH`, `rule_reasons` `["weather unavailable"]`, `send: true` with the fixed `fallback_weather` text and no buttons.
 - If the LLM fails, `llm_reasoning` is `null`, the rules decide and `text_hi` comes from the fixed Hindi template.
 - `button_keys` are keys in `shared/strings_hi.json`.
 
@@ -182,7 +219,9 @@ Request (`night_date` = yesterday):
 Response `200` **(proposed shape)**:
 ```json
 {"farm_id": "F-AGR-001", "night_date": "DEMO_DATE", "send": true,
- "message": {"text_hi": "...", "button_keys": ["btn_frost_yes", "btn_frost_no"]}}
+ "message": {"text_hi": "...", "button_keys": ["btn_yes", "btn_no"],
+             "buttons": [{"key": "btn_yes", "text_hi": "हाँ", "action": "frost_yes"},
+                         {"key": "btn_no", "text_hi": "नहीं", "action": "frost_no"}]}}
 ```
 
 ### 3.6 POST /agent/resume
@@ -198,21 +237,26 @@ Response `200` **(proposed shape)**:
 ```json
 {"farm_id": "F-AGR-001", "night_date": "DEMO_DATE", "flow": "morning",
  "done": false,
- "message": {"text_hi": "...", "button_keys": ["btn_acted_yes", "btn_acted_no"]}}
+ "message": {"text_hi": "...", "button_keys": ["btn_yes", "btn_no"],
+             "buttons": [{"key": "btn_yes", "text_hi": "हाँ", "action": "acted_yes"},
+                         {"key": "btn_no", "text_hi": "नहीं", "action": "acted_no"}]}}
 ```
-`message` may be `null` when there is nothing to send.
+`message` may be `null` when there is nothing to send. `reply: ""` (a voice note that could not be understood) returns the `voice_retry` text. Spray/medicine/dose words in any reply return the fixed `ask_kvk` text.
 
 ### 3.7 POST /voice/speak
 
-Request:
+Request (`chat_id` optional):
 ```json
-{"text_hi": "..."}
+{"text_hi": "...", "chat_id": 123456789}
 ```
 Response `200`:
 ```json
-{"audio_url": "https://...presigned...", "audio_key": "audio/<message_hash>.ogg", "cached": true}
+{"audio_url": "https://...presigned...", "audio_key": "audio/<sha256(text_hi)>.ogg", "cached": true,
+ "sent": true, "sent_by": "url"}
 ```
-The audio is Polly (Kajal, neural, hi-IN), converted to OGG/Opus by ffmpeg. `audio_url` is a presigned S3 GET URL. `cached` is `true` when the audio came from AudioCache.
+- Polly (Kajal, neural, hi-IN) → ffmpeg → OGG/Opus mono 32 kbit/s. `cached` = from AudioCache.
+- With `chat_id`, the Lambda sends the voice note with Telegram `sendVoice` (by URL, else by upload). `sent` and `sent_by` (`url` \| `upload` \| `none`) are present only when `chat_id` is given.
+- Polly/ffmpeg/storage failure: **HTTP 200** `{"error": "...", "fallback": true}`, so n8n sends text only.
 
 ### 3.8 POST /voice/listen
 
@@ -231,7 +275,9 @@ Response `200`:
 ```json
 {"status": "IN_PROGRESS", "text": null}
 ```
-`status` = `IN_PROGRESS` \| `COMPLETED` \| `FAILED`. `text` is a string only when `COMPLETED`.
+`status` = `IN_PROGRESS` \| `COMPLETED` \| `FAILED`. `text` is a string only when `COMPLETED`. Transcribe runs as a batch job (`hi-IN`, `ogg`); audio and transcripts under `audio-in/` expire after 30 days.
+
+Telegram download, Transcribe or S3 failure on either route: **HTTP 200** `{"error": "...", "fallback": true}`. n8n polls every 5 s, up to 8 times, then sends `reply: ""` to the agent (→ `voice_retry`).
 
 ### 3.10 GET /farms?date=YYYY-MM-DD
 
@@ -262,7 +308,7 @@ Response `200` (newest first; never includes `chat_id`):
    "feedback": {"frost_observed": true, "action_taken": true} }
  ]}
 ```
-`feedback` is `null` if there is no Feedback item **(proposed join)**.
+Each run also has `audio_url` (presigned, 1 h; `null` if there is no voice note or it expired). `feedback` is `null` if there is no Feedback item. At most 30 runs.
 
 ### 3.12 GET /backtest **(proposed shape)**
 
@@ -275,7 +321,7 @@ Response `200`:
  ],
  "summary": {"tp": 0, "fp": 0, "fn": 0, "tn": 0}}
 ```
-P1 defines how `frost` is judged from Historical Weather data in `agent/` before the backtest goes in.
+The API returns the newest `s3://<AudioBucket>/backtest/*.json` as is, or `{}` if there is none. P1 writes that file and defines how `frost` is judged from Historical Weather data.
 
 ### 3.13 POST /simulate/evening?date=YYYY-MM-DD
 
@@ -293,6 +339,25 @@ Request:
 {"farm_id": "F-AGR-001", "night_date": "DEMO_DATE", "reply": "frost_yes|F-AGR-001|DEMO_DATE"}
 ```
 Response `200`: same shape as `/agent/resume` **(proposed)**.
+
+### 3.15 GET /internal/farms-for-run
+
+Auth: X-Internal-Key. For n8n WF2/WF3. **Includes `chat_id`.** Skips paused farms and farms without `chat_id`.
+
+| Query | Result |
+|---|---|
+| none | all such farms (WF2) |
+| `?night_date=YYYY-MM-DD&risk=WARN,WATCH` | only farms whose Run for that night has one of those risks (WF3) |
+
+Response `200`: a JSON **array**. n8n turns it into one item per farm.
+```json
+[{"farm_id": "F-AGR-001", "chat_id": 123456789, "name": "Ramesh", "district": "Agra",
+  "crop": "potato", "language": "hi", "paused": false}]
+```
+
+### 3.16 GET /internal/runs?night_date=YYYY-MM-DD
+
+Auth: X-Internal-Key. That night's Runs (GSI `by_night`), each with the farm's `chat_id`, `name` and `paused`. Response `200`: JSON array of Run items.
 
 ---
 
@@ -356,17 +421,21 @@ Format: `<action>|<farm_id>|<night_date>`. Hard limit: **64 bytes**.
 
 The longest action plus two `|` and the date is 21 bytes, so `farm_id` must be ≤ 40 ASCII chars. Always call `answerCallbackQuery` for every button tap.
 
+The action comes from `message.buttons[i].action` (§3.0). WF1 sends `ack`/`more` to `/agent/resume` with flow `evening`, and `frost_*`/`acted_*` with flow `morning`.
+
 ---
 
 ## 6. Seed farms
 
+Source: `shared/seed/farms.json` (sowing dates in the 2025 rabi season; coordinates approximate, check on a map).
+
 | farm_id | Farmer | District, State | Crop | Notes | lat | lon |
 |---|---|---|---|---|---|---|
-| F-AGR-001 | Ramesh | near Agra, UP | potato | | TBD (T5) | TBD (T5) |
-| F-HIS-002 | Sunita | Hisar, Haryana | mustard | no irrigation | TBD (T5) | TBD (T5) |
-| F-BAT-003 | Gurpreet | Bathinda, Punjab | wheat | | TBD (T5) | TBD (T5) |
-| F-MZF-004 | TBD | Muzaffarpur, Bihar | potato | | TBD (T5) | TBD (T5) |
-| F-JAI-005 | TBD | Jaipur, Rajasthan | chickpea | | TBD (T5) | TBD (T5) |
+| F-AGR-001 | Ramesh | near Agra, UP | potato |  | 27.1523 | 77.8647 |
+| F-HIS-002 | Sunita | Hisar, Haryana | mustard | no irrigation, livestock | 29.2047 | 75.6553 |
+| F-BAT-003 | Gurpreet | Bathinda, Punjab | wheat |  | 30.2651 | 74.8703 |
+| F-MZF-004 | TBD | Muzaffarpur, Bihar | potato |  | 26.0554 | 85.3302 |
+| F-JAI-005 | TBD | Jaipur, Rajasthan | chickpea | no irrigation | 26.6807 | 75.9296 |
 
 ---
 
@@ -385,6 +454,8 @@ Every non-2xx response body:
 | 500 | Internal error |
 
 `fallback: true` means the fail-safe path already ran (rules decided, fixed Hindi template), so the caller must not retry the send.
+
+**Exception:** `/voice/speak` and `/voice/listen*` answer **HTTP 200** with `{"error": "...", "fallback": true}` when Polly, ffmpeg, Telegram or Transcribe fails, so n8n can carry on with text or buttons.
 
 ---
 
