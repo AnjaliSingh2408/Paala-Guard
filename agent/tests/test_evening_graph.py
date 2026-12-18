@@ -162,3 +162,34 @@ def test_unknown_farm_raises(store, forecast, llm):
     except evening.FarmNotFound:
         return
     raise AssertionError("expected FarmNotFound")
+
+
+# ---------- checkpointing ----------
+def test_runs_are_checkpointed_per_farm_and_night(store, forecast, llm, monkeypatch):
+    from langgraph.checkpoint.memory import InMemorySaver
+    saver = InMemorySaver()
+    monkeypatch.setattr(evening, "GRAPH", evening.build_graph(saver))
+    first = run()
+    assert first["send"] is True
+    cfg = {"configurable": {"thread_id": "F-AGR-001#2026-01-12#evening"}}
+    saved = saver.get_tuple(cfg)
+    assert saved and saved.checkpoint["channel_values"]["risk"] == "WARN"
+    # Same thread again: earlier fields must not leak into the new run
+    second = run()
+    assert second["send"] is False and second["already_sent"] is True
+    assert saver.get_tuple(cfg).checkpoint["channel_values"]["compose_attempts"] == 0
+
+
+def test_thread_id_format():
+    assert evening.thread_id("F-AGR-001", "2026-01-12") == "F-AGR-001#2026-01-12#evening"
+    assert evening.thread_id("F-AGR-001", "2026-01-12", "morning") == "F-AGR-001#2026-01-12#morning"
+
+
+def test_checkpointer_is_dynamodb_when_table_is_set(monkeypatch):
+    monkeypatch.setenv("CHECKPOINTS_TABLE", "pg-checkpoints")
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "x")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "y")
+    saver = evening.get_checkpointer()
+    assert type(saver).__name__ == "DynamoDBSaver" and saver.table_name == "pg-checkpoints"
+    monkeypatch.delenv("CHECKPOINTS_TABLE")
+    assert evening.get_checkpointer() is None

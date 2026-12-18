@@ -13,6 +13,10 @@ allowed list and (if COMPOSE_WITH_LLM=1) choose the order/join of the fixed sent
 Fail safe: weather missing -> rules-only with the fallback_weather template;
 LLM missing/invalid -> rule risk, llm_reasoning "rules only (LLM unavailable)".
 Budget: whole graph < 20 s (weather 4 s x 2 tries, Bedrock <= 8 s per call).
+
+Checkpoints: with CHECKPOINTS_TABLE set, every step is saved to DynamoDB by langgraph-checkpoint-aws
+(DynamoDBSaver, compressed; thread_id = "<farm_id>#<night_date>#evening"). Without it (local runs,
+tests) the graph runs without a checkpointer.
 """
 import json
 import logging
@@ -47,6 +51,7 @@ MAX_COMPOSE_ATTEMPTS = 2
 COMPOSE_WITH_LLM = os.environ.get("COMPOSE_WITH_LLM", "0") == "1"
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 IST = ZoneInfo("Asia/Kolkata")
+CHECKPOINT_TTL_S = 30 * 24 * 3600
 
 
 class FarmNotFound(Exception):
@@ -325,7 +330,31 @@ def by_risk(state: FarmRunState) -> str:
     return "WARN" if state["risk"] == "WARN" else "OTHER"
 
 
-def build_graph():
+def get_checkpointer():
+    """DynamoDB checkpointer when CHECKPOINTS_TABLE is set, else None.
+    No S3 offload: the evening state is a few KB (far below DynamoDB's 400 KB item limit), and the
+    package's S3 offload would add its own lifecycle rule to the bucket."""
+    table = os.environ.get("CHECKPOINTS_TABLE")
+    if not table:
+        return None
+    from botocore.config import Config
+    from langgraph_checkpoint_aws import DynamoDBSaver
+    return DynamoDBSaver(table_name=table, region_name=REGION, ttl_seconds=CHECKPOINT_TTL_S,
+                         enable_checkpoint_compression=True,
+                         boto_config=Config(connect_timeout=2, read_timeout=3, retries={"total_max_attempts": 2}))
+
+
+def thread_id(farm_id: str, night_date: str, flow: str = "evening") -> str:
+    return f"{farm_id}#{night_date}#{flow}"
+
+
+# Fields that must not carry over when the same thread (farm + night) is run again.
+FRESH_RUN = {"compose_attempts": 0, "guard_ok": False, "guard_note": "", "message_hi": None,
+             "message_key_list": [], "segments": [], "advice_ids": [], "send": False,
+             "already_sent": False, "sent_at": None, "llm_reasoning": None}
+
+
+def build_graph(checkpointer=None):
     g = StateGraph(FarmRunState)
     for name, fn in [("load_farm", load_farm), ("fetch_forecast", fetch_forecast),
                      ("rule_risk_score", rule_risk_score), ("llm_assess", llm_assess),
@@ -341,15 +370,17 @@ def build_graph():
     g.add_edge("compose_message", "guard_check")
     g.add_conditional_edges("guard_check", after_guard, {"ok": "log_decision", "retry": "compose_message"})
     g.add_edge("log_decision", END)
-    return g.compile()
+    return g.compile(checkpointer=checkpointer)
 
 
-GRAPH = build_graph()
+GRAPH = build_graph(get_checkpointer())
 
 
 def run_evening(farm_id: str, night_date: str) -> FarmRunState:
     """Run the graph. Raises FarmNotFound. Returns the final state."""
-    state = GRAPH.invoke({"farm_id": farm_id, "night_date": night_date, "started_at": time.monotonic()})
+    config = {"configurable": {"thread_id": thread_id(farm_id, night_date)}}
+    state = GRAPH.invoke({**FRESH_RUN, "farm_id": farm_id, "night_date": night_date,
+                          "started_at": time.monotonic()}, config)
     if state.get("already_sent") and "risk" not in state:
         run = state.get("existing_run") or {}
         state = {**state, **{k: run.get(k) for k in
