@@ -4,9 +4,9 @@ Owner: **P3**. Hosting: `docs/n8n-hosting.md`. API shapes: `docs/contracts.md`.
 
 | File | Workflow | Status |
 |---|---|---|
-| `workflows/wf1_inbound.json` | WF1 Inbound (Telegram updates from the telegram-worker Lambda) | Skeleton: echo replies, placeholder nodes |
+| `workflows/wf1_inbound.json` | WF1 Inbound (Telegram updates from the telegram-worker Lambda) | Connected to the agent and voice APIs; known chats from a Code node until F8 |
 | `workflows/wf2_evening.json` | WF2 Evening run (16:30 IST, called by the schedule Lambda) | Working with seed farms; swap to `/internal/farms-for-run` in F8 |
-| – | WF3 Morning follow-up | To do |
+| `workflows/wf3_morning.json` | WF3 Morning follow-up (07:30 IST, called by the schedule Lambda) | Working with seed farms; swap to `/internal/farms-for-run` in F8 |
 | – | WF4 Error alerts | To do |
 
 Rules: n8n never decides. It calls the agent and sends what the agent returns. Do not use the n8n **AI Agent** node. All user-facing Hindi comes from the agent (`shared/strings_hi.json`), never typed into n8n.
@@ -14,18 +14,54 @@ Rules: n8n never decides. It calls the agent and sends what the agent returns. D
 ## WF1 Inbound
 
 ```
-Inbound Webhook (POST /webhook/wf1-inbound, Header Auth X-N8N-Secret)
-  └─ Route update (Switch)
-       ├─ callback_query → Answer callback query → Call /agent/resume  → Reply: echo button
-       ├─ location       → Call /agent/onboard                          → Reply: starting soon
-       ├─ voice          → Call /voice/listen                           → Reply: starting soon
-       ├─ text           →                                                 Reply: starting soon
-       └─ other          → Ignore other updates
+Inbound Webhook (POST /webhook/wf1-inbound, Header Auth X-N8N-Secret) → Config → Route update
+  ├─ callback_query → Answer callback query → Parse callback (action|farm_id|night_date)
+  │                   → /agent/resume {farm_id, night_date, flow, reply: callback_data}
+  ├─ location       → /agent/onboard {chat_id, reply: "location:<lat>,<lon>"}
+  ├─ voice          → Known chat? → /voice/listen → Wait 5 s → GET /voice/listen/{job_id}
+  │                   (IN_PROGRESS: wait again, up to 8 tries) → text, or "" if not understood
+  │                   → known farm: /agent/resume (morning, yesterday)   unknown: /agent/onboard
+  ├─ text           → Known chat? → known farm: /agent/resume (morning, yesterday)
+  │                                 unknown chat: /agent/onboard {chat_id, reply}
+  └─ other          → ignored
+every agent reply → Has reply? → Two buttons? → Telegram "Reply with buttons" / "Reply text only"
 ```
-- The body is one Telegram [Update](https://core.telegram.org/bots/api#update) object.
-- `answerCallbackQuery` runs **first** for every button tap, so the button stops spinning.
-- The three `Call …` nodes are **No Operation placeholders**. Replace each with an HTTP Request node that sends the `X-Internal-Key` header from an n8n Header Auth credential.
-- The Webhook node answers `200` as soon as it receives the update.
+- **Button taps:** `answerCallbackQuery` always runs **first**, so the button stops spinning.
+  - `ack`/`more` are sent to the agent as flow `evening`.
+  - `frost_*`/`acted_*` are sent as flow `morning`.
+- **The agent decides the reply.** It returns `message.buttons[i] = {key, text_hi, action}`, and n8n builds `callback_data = <action>|<farm_id>|<night_date>`. So "Yes" after the frost question becomes `acted_yes|…`, without n8n knowing which question it was.
+- **Voice that can't be understood** (a failed job, `fallback:true`, empty text, or still running after 8 tries): n8n sends `reply: ""`. The agent answers with `voice_retry`, asking the farmer to tap the buttons.
+- **Known chats:** until F8, the two **Known chat?** Code nodes hold `test chat id → farm_id`. In F8, replace both with `GET /internal/farm-by-chat` (P2).
+- **Assumption for text and voice from known farms:** they're treated as an answer to the **morning** question about **yesterday**. Button taps carry their own farm and night, so they're always exact.
+- **If an agent call fails,** the farmer gets no reply, and WF4 will alert.
+
+## WF3 Morning follow-up
+
+```
+WF3 Webhook (POST /webhook/wf3-morning, X-N8N-Secret) → Config (night_date = body.night_date or YESTERDAY in Asia/Kolkata)
+  → Seed farms (until F8) → Skip paused → Loop farms
+       → /agent/morning {farm_id, night_date}
+            ├─ error → failed
+            ├─ send + 2 buttons → Telegram question with buttons frost_yes|farm|night, frost_no|farm|night → asked
+            └─ otherwise → skipped
+  → Summary {night_date, asked, skipped, failed, details[]}
+```
+- **Which farms are asked:**
+  - Until F8, every seed farm is asked.
+  - In F8, enable **F8: GET /internal/farms-for-run (WARN, WATCH)**, which returns only the farms whose Run for `night_date` was WARN or WATCH, and remove Seed farms.
+- **Where the answers go:** they arrive in WF1 as button taps. The agent then asks `q_acted` with `acted_yes`/`acted_no` buttons, and finally says `thanks`, or `learn_earlier` when frost came on a night it hadn't warned about.
+
+**After importing WF3:**
+- Set `API_BASE` and `AGENT_BASE` in **Config**.
+- Put your test chat ids in **Seed farms**.
+- Pick the credentials on the Webhook, Agent morning and Send question nodes.
+
+**Test:**
+```bash
+curl -s -X POST "https://<N8N_DOMAIN>/webhook/wf3-morning" -H "X-N8N-Secret: <n8n_webhook_secret>" \
+  -H "Content-Type: application/json" -d '{"night_date":"<DEMO_DATE>"}'
+```
+Tap **हाँ** ("yes") on the question. WF1 should answer, and the next question should have new buttons.
 
 ## WF2 Evening run
 
@@ -118,11 +154,12 @@ curl -s -X POST "https://<N8N_DOMAIN>/webhook/wf1-inbound" \
   -H "X-N8N-Secret: <value from the credential>" \
   -d '{"update_id":1,"message":{"message_id":1,"chat":{"id":<YOUR_TEST_CHAT_ID>,"type":"private"},"date":0,"text":"hello"}}'
 ```
-- Expected: the bot sends "Paala Guard is starting soon" to your Telegram chat.
+- **Expected, unknown chat:** the agent's onboarding reply ("पाला गार्ड जल्द ही शुरू हो रहा है…", "Paala Guard is starting soon…").
+- **Expected, chat listed in *Known chat?*:** the agent's morning-flow reply (for "hello": धन्यवाद! "Thank you!").
 - Without the header: `403`.
 - While the workflow is not active, use `/webhook-test/wf1-inbound` and press **Listen for test event** first.
 
-To test a button tap, tap a real inline button. A fake `callback_query.id` makes `answerCallbackQuery` fail, which is expected.
+To test a button tap, tap a real inline button (run WF3 first). With a fake `callback_query.id`, `answerCallbackQuery` fails but the workflow carries on, because that node continues on error.
 
 ## 4. Export and check for secrets before committing
 
@@ -147,4 +184,4 @@ grep -n '"pinData"' n8n/workflows/*.json
 ## Open points (need a decision or a contract PR)
 
 - **`X-N8N-Secret`** now lives in `paalaguard/internal` as `n8n_webhook_secret` (created by `scripts/create_secrets.sh`). Record it in `docs/contracts.md`.
-- **Text messages from known farmers.** `/agent/resume` needs `farm_id`, `night_date` and `flow`, which n8n doesn't know from a Telegram message (and n8n has no AWS access to look them up). The contract needs either `/agent/onboard` to accept any `chat_id` and route inside the agent, or a single inbound endpoint. Until that's decided, the text branch only echoes.
+- **Chat → farm lookup (F8).** WF1 needs `GET /internal/farm-by-chat?chat_id=` and WF2/WF3 need `GET /internal/farms-for-run`. Until then, Code nodes hold test data. Better still, the agent could take every free-text message itself (`/agent/inbound {chat_id, reply}`) and work out the farm, night and flow, so n8n needs no lookup at all.
