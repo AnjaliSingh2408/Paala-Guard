@@ -1,0 +1,10 @@
+# Caddy gets and renews a Let's Encrypt certificate for N8N_DOMAIN automatically.
+# Ports 80 and 443 must be open to the internet and the domain's A record must point here.
+{
+	email {$ACME_EMAIL}
+}
+
+{$N8N_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy n8n:5678
+}
