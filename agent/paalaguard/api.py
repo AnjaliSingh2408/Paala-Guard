@@ -3,7 +3,6 @@
 /agent/evening runs the LangGraph evening graph. onboard, morning and resume are still simple mocks.
 """
 import json
-import re
 from datetime import date
 from pathlib import Path
 from typing import Literal
@@ -16,6 +15,7 @@ from pydantic import BaseModel, Field
 from . import strings
 from .advice import get_advice
 from .auth import key_matches
+from .guard import is_command, mentions_chemicals
 from .graphs.evening import FarmNotFound, run_evening
 from .store import get_store
 
@@ -96,21 +96,6 @@ def farm_name(farm: dict) -> str:
     return farm.get("name") or strings.get("name_fallback")
 
 
-def tokens(text: str) -> str:
-    """Lower-case, punctuation -> spaces, padded, for whole-word / whole-phrase matching."""
-    return " " + " ".join(re.split(r"[\s,.!?।|]+", text.lower())).strip() + " "
-
-
-def mentions_chemicals(text: str) -> bool:
-    t = tokens(text)
-    return any(f" {w.lower()} " in t for w in strings.get_list("chemical_words"))
-
-
-def is_command(text: str, key: str) -> bool:
-    t = text.strip().lower()
-    return any(t == w.lower() for w in strings.get_list(key))
-
-
 def msg(text_hi: str, button_keys: list[str] | None = None) -> dict:
     return Message(text_hi=text_hi, button_keys=button_keys or []).model_dump()
 
@@ -123,6 +108,8 @@ def health():
 
 @app.post("/agent/onboard")
 def onboard(body: OnboardIn):
+    if mentions_chemicals(body.reply):
+        return {"farm_id": None, "done": False, "message": msg(strings.get(get_advice("ASK_KVK")["text_key"]))}
     # MOCK: onboarding is not built yet.
     return {"farm_id": None, "done": False, "message": msg(strings.get("onboard_soon"))}
 

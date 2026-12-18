@@ -32,10 +32,12 @@ def test_agent_routes_need_the_key(client, path, headers):
     assert r.json() == {"error": "missing or wrong X-Internal-Key", "fallback": False}
 
 
-def test_evening_runs_the_graph(client, store, forecast, llm, with_message):
+def test_evening_runs_the_graph(client, store, forecast, llm):
     r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
     assert r["risk"] == "WARN" and r["send"] is True
-    assert r["message"] == {"text_hi": "TEST MESSAGE", "button_keys": ["btn_ack", "btn_more"]}
+    assert r["message"]["button_keys"] == ["btn_ack", "btn_more"]
+    assert r["message"]["text_hi"].startswith(strings.get("forecast_prefix"))
+    assert r["advice_ids"] and store.get_run("F-AGR-001", NIGHT)["message_hi"] == r["message"]["text_hi"]
     assert set(r) == {"farm_id", "night_date", "risk", "rule_score", "rule_reasons", "llm_reasoning",
                       "advice_ids", "send", "message"}
     assert "chat_id" not in r
@@ -113,6 +115,11 @@ def test_stop_and_delete_commands(client, store):
     assert r["message"]["text_hi"] == strings.get("paused")
     r = client.post("/agent/resume", json={**base, "reply": "mera data hatao"}, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("deleted")
+
+
+def test_onboard_spray_question_gets_ask_kvk(client):
+    r = client.post("/agent/onboard", json={"chat_id": 123, "reply": "कौन सा कीटनाशक डालूँ?"}, headers=H).json()
+    assert r["message"]["text_hi"] == strings.get("ask_kvk")
 
 
 def test_onboard_mock(client):

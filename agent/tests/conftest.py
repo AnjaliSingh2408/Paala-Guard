@@ -22,23 +22,34 @@ WARM = night(temp=10, soil=10, cloud=90, wind=20, dew_gap=5)     # 0 points
 
 
 class FakeLLM:
-    """Records calls; `script` maps model_id -> reply text or Exception."""
+    """Fake Bedrock. `script[model]` answers TASK=assess; `tasks[task]` (str, Exception, or
+    {model: ...}) answers TASK=advice / TASK=compose. Calls are recorded as (model, timeout, task)."""
 
     def __init__(self, script):
-        self.script, self.calls = script, []
+        self.script, self.tasks, self.calls, self.messages = script, {}, [], {}
 
     def factory(self, model_id, timeout_s):
-        self.calls.append((model_id, timeout_s))
-        outcome = self.script[model_id]
         llm = self
 
         class _Model:
             def invoke(self, messages):
-                llm.last_messages = messages
+                task = messages[0][1].split(".", 1)[0].replace("TASK=", "")
+                llm.calls.append((model_id, timeout_s, task))
+                llm.messages[task] = messages
+                outcome = llm.script[model_id] if task == "assess" else llm.tasks.get(task, "no json here")
+                if isinstance(outcome, dict):
+                    outcome = outcome[model_id]
                 if isinstance(outcome, Exception):
                     raise outcome
                 return type("Msg", (), {"content": outcome})()
         return _Model()
+
+    def task_calls(self, task="assess"):
+        return [m for m, _, t in self.calls if t == task]
+
+    @property
+    def last_messages(self):
+        return self.messages["assess"]
 
 
 def client_error(code):
@@ -69,11 +80,3 @@ def llm(monkeypatch):
                     "nova-fallback": '{"risk": "WARN", "reasoning": "Nova says WARN."}'})
     monkeypatch.setattr(evening, "make_llm", fake.factory)
     return fake
-
-
-@pytest.fixture()
-def with_message(monkeypatch):
-    """Stand-in for the future compose_message node, so the send path can be tested."""
-    monkeypatch.setattr(evening, "compose_message",
-                        lambda s: {"message_hi": "TEST MESSAGE", "message_key_list": ["warn_intro"]})
-    monkeypatch.setattr(evening, "GRAPH", evening.build_graph())
