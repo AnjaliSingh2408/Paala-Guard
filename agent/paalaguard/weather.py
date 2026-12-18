@@ -44,7 +44,8 @@ def slice_night(hourly: dict, night_date: date) -> Optional[dict]:
     return out if out["time"] else None
 
 
-def fetch_night_forecast(lat: float, lon: float, night_date, today: Optional[date] = None) -> Optional[dict]:
+def fetch_night_forecast(lat: float, lon: float, night_date, today: Optional[date] = None,
+                         timeout_s: float = TIMEOUT_S, retries: int = RETRIES) -> Optional[dict]:
     """Return the night's hourly data, or None on any failure."""
     night = night_date if isinstance(night_date, date) else date.fromisoformat(night_date)
     today = today or today_ist()
@@ -58,9 +59,9 @@ def fetch_night_forecast(lat: float, lon: float, night_date, today: Optional[dat
         "start_date": night.isoformat(),
         "end_date": (night + timedelta(days=1)).isoformat(),
     }
-    for attempt in range(RETRIES + 1):
+    for attempt in range(retries + 1):
         try:
-            resp = requests.get(url, params=params, timeout=TIMEOUT_S)
+            resp = requests.get(url, params=params, timeout=timeout_s)
             resp.raise_for_status()
             data = slice_night(resp.json().get("hourly", {}), night)
             if data is None:
@@ -70,6 +71,6 @@ def fetch_night_forecast(lat: float, lon: float, night_date, today: Optional[dat
             return data
         except (requests.RequestException, ValueError) as exc:
             log.warning("open-meteo attempt %d failed: %s", attempt + 1, exc)
-            if attempt < RETRIES:
+            if attempt < retries:
                 time.sleep(1 + attempt)
     return None

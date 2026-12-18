@@ -32,44 +32,55 @@ def test_agent_routes_need_the_key(client, path, headers):
     assert r.json() == {"error": "missing or wrong X-Internal-Key", "fallback": False}
 
 
-def test_evening_agra_warn(client):
+def test_evening_runs_the_graph(client, store, forecast, llm, with_message):
     r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
     assert r["risk"] == "WARN" and r["send"] is True
-    assert r["advice_ids"] == ["IRR_EVENING", "SMOKE_NW"]
-    assert r["message"]["button_keys"] == ["btn_ack", "btn_more"]
-    text = r["message"]["text_hi"]
-    assert text.startswith(strings.get("forecast_prefix"))
-    assert strings.get("warn_intro", name="Ramesh", min_temp=2) in text
-    assert strings.get("adv_IRR_EVENING") in text and strings.get("adv_SMOKE_NW") in text
+    assert r["message"] == {"text_hi": "TEST MESSAGE", "button_keys": ["btn_ack", "btn_more"]}
+    assert set(r) == {"farm_id", "night_date", "risk", "rule_score", "rule_reasons", "llm_reasoning",
+                      "advice_ids", "send", "message"}
     assert "chat_id" not in r
 
 
-def test_evening_hisar_warn_without_irrigation(client):
-    r = client.post("/agent/evening", json={"farm_id": "F-HIS-002", "night_date": NIGHT}, headers=H).json()
-    assert r["risk"] == "WARN"
-    assert r["advice_ids"] == ["SMOKE_NW", "COVER_YOUNG"]
-    assert strings.get("adv_IRR_EVENING") not in r["message"]["text_hi"]
-
-
-def test_evening_bathinda_none_sends_nothing(client):
+def test_evening_none_sends_nothing(client, store, forecast, llm):
+    from conftest import WARM
+    forecast(WARM)
+    llm.script["claude-primary"] = '{"risk": "NONE", "reasoning": "warm"}'
     r = client.post("/agent/evening", json={"farm_id": "F-BAT-003", "night_date": NIGHT}, headers=H).json()
     assert r["risk"] == "NONE" and r["send"] is False and r["message"] is None
 
 
-def test_unknown_farm_is_404_and_bad_date_is_400(client):
+def test_evening_weather_fallback_message_has_no_buttons(client, store, forecast, llm):
+    forecast(None)
+    r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
+    assert r["message"] == {"text_hi": strings.get("fallback_weather"), "button_keys": []}
+
+
+def test_unknown_farm_is_404_and_bad_date_is_400(client, store, forecast, llm):
     r = client.post("/agent/evening", json={"farm_id": "F-XXX-999", "night_date": NIGHT}, headers=H)
     assert r.status_code == 404 and r.json()["fallback"] is False
     r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": "12-01-2026"}, headers=H)
     assert r.status_code == 400 and "night_date" in r.json()["error"]
+    r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": "2026-13-45"}, headers=H)
+    assert r.status_code == 400
 
 
-def test_morning_asks_about_frost(client):
+def test_demo_date_needs_demo_json(client, store, forecast, llm, monkeypatch, tmp_path):
+    from paalaguard import api
+    monkeypatch.setattr(api, "DEMO_FILES", [tmp_path / "demo.json"])
+    r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": "DEMO_DATE"}, headers=H)
+    assert r.status_code == 400 and "DEMO_DATE" in r.json()["error"]
+    (tmp_path / "demo.json").write_text('{"demo_date": "2026-01-12", "why": "test"}')
+    r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": "DEMO_DATE"}, headers=H)
+    assert r.status_code == 200 and r.json()["night_date"] == "2026-01-12"
+
+
+def test_morning_asks_about_frost(client, store):
     r = client.post("/agent/morning", json={"farm_id": "F-HIS-002", "night_date": NIGHT}, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("q_frost", name="Sunita")
     assert r["message"]["button_keys"] == ["btn_yes", "btn_no"]
 
 
-def test_morning_missed_frost_says_sorry_then_asks_action(client):
+def test_morning_missed_frost_says_sorry_then_asks_action(client, store):
     body = {"farm_id": "F-BAT-003", "night_date": NIGHT, "flow": "morning", "reply": f"frost_yes|F-BAT-003|{NIGHT}"}
     r = client.post("/agent/resume", json=body, headers=H).json()
     assert r["done"] is False
@@ -77,26 +88,26 @@ def test_morning_missed_frost_says_sorry_then_asks_action(client):
     assert strings.get("q_acted") in r["message"]["text_hi"]
 
 
-def test_morning_acted_says_thanks(client):
+def test_morning_acted_says_thanks(client, store):
     body = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "morning", "reply": f"acted_yes|F-AGR-001|{NIGHT}"}
     r = client.post("/agent/resume", json=body, headers=H).json()
     assert r["done"] is True and r["message"]["text_hi"] == strings.get("thanks")
 
 
 @pytest.mark.parametrize("reply", ["कौन सी दवा डालूँ?", "spray kitna ml?", "Thiourea dose"])
-def test_chemical_questions_get_ask_kvk(client, reply):
+def test_chemical_questions_get_ask_kvk(client, store, reply):
     body = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "evening", "reply": reply}
     r = client.post("/agent/resume", json=body, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("ask_kvk")
 
 
-def test_ordinary_words_are_not_chemicals(client):
+def test_ordinary_words_are_not_chemicals(client, store):
     body = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "evening", "reply": "html aur khet theek hai"}
     r = client.post("/agent/resume", json=body, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("thanks")
 
 
-def test_stop_and_delete_commands(client):
+def test_stop_and_delete_commands(client, store):
     base = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "evening"}
     r = client.post("/agent/resume", json={**base, "reply": "बंद करो"}, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("paused")
