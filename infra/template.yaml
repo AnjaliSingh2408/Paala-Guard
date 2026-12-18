@@ -22,7 +22,6 @@ Parameters:
 
 Globals:
   Function:
-    Runtime: python3.12
     Timeout: 25
     MemorySize: 256
     Architectures: [arm64]
@@ -199,6 +198,7 @@ Resources:
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
+      Runtime: python3.12
       Handler: index.handler
       InlineCode: |
         import json
@@ -237,6 +237,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../lambdas/telegram_webhook/
+      Runtime: python3.12
       Handler: handler.handler
       Timeout: 5
       MemorySize: 128
@@ -263,6 +264,7 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: ../lambdas/sqs_consumer/
+      Runtime: python3.12
       Handler: handler.handler
       Timeout: 30
       MemorySize: 128
@@ -293,6 +295,44 @@ Resources:
       FunctionResponseTypes: [ReportBatchItemFailures]
       ScalingConfig:
         MaximumConcurrency: 2                 # do not flood the single n8n instance
+
+  # ---------- Voice: POST /voice/speak (Polly -> ffmpeg -> OGG/Opus), container image ----------
+  VoiceSpeakFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      DockerContext: ../lambdas/voice_speak
+      Dockerfile: Dockerfile
+      DockerTag: v1
+    Properties:
+      PackageType: Image
+      Timeout: 20
+      MemorySize: 512
+      Environment:
+        Variables:
+          AUDIO_BUCKET: !Ref AudioBucket
+          AUDIO_CACHE_TABLE: !Ref AudioCacheTable
+          INTERNAL_SECRET_ID: !Ref InternalSecretName
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: polly:SynthesizeSpeech
+              Resource: "*"                   # Polly has no resource-level scope for SynthesizeSpeech
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject]
+              Resource: !Sub "${AudioBucket.Arn}/audio/*"
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem]
+              Resource: !GetAtt AudioCacheTable.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+      Events:
+        Speak:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /voice/speak
+            Method: POST
 
 Outputs:
   ApiUrl:
