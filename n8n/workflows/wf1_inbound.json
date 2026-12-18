@@ -2,37 +2,72 @@
   "name": "WF1 Inbound",
   "nodes": [
     {
-      "id": "2a604bf4-159d-4a76-b741-448c0f6b1324",
+      "id": "228b4b8d-e24f-41c6-9325-26502517f893",
       "name": "Inbound Webhook",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
       "position": [
         0,
-        300
+        400
       ],
-      "webhookId": "732841d0-2b78-42d8-91c3-36a873028be9",
+      "webhookId": "bd1b45c8-3a6e-4aa3-8d23-8d5eaff7b0d2",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard WF1 Webhook Secret"
+        }
+      },
       "parameters": {
         "httpMethod": "POST",
         "path": "wf1-inbound",
         "authentication": "headerAuth",
         "responseMode": "onReceived",
         "options": {}
-      },
-      "credentials": {
-        "httpHeaderAuth": {
-          "id": "REPLACE_ON_IMPORT",
-          "name": "Paala Guard WF1 Webhook Secret"
-        }
       }
     },
     {
-      "id": "a40f34c0-3a39-487f-91a7-33799e599315",
+      "id": "31c3dbb3-6289-4663-ba7d-88a64608fff6",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        200,
+        400
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "358e9fac-c72d-4145-8246-979891f91081",
+              "name": "API_BASE",
+              "value": "https://REPLACE_API_ID.execute-api.us-east-1.amazonaws.com",
+              "type": "string"
+            },
+            {
+              "id": "1ad82d9b-d9ab-4b15-9bf2-3bb8dad001dd",
+              "name": "AGENT_BASE",
+              "value": "https://REPLACE_API_ID.execute-api.us-east-1.amazonaws.com",
+              "type": "string"
+            },
+            {
+              "id": "cb6c477c-2de5-4e81-a8c4-6d9e0dcdae12",
+              "name": "morning_night",
+              "value": "={{ $now.setZone('Asia/Kolkata').minus({ days: 1 }).toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7d3b4d4b-75b1-4d4d-89de-b11ad82f2a94",
       "name": "Route update",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
       "position": [
-        240,
-        300
+        400,
+        400
       ],
       "parameters": {
         "rules": {
@@ -46,8 +81,8 @@
                 },
                 "conditions": [
                   {
-                    "id": "9d51366b-dbd7-4e7b-be25-eff7bee8878c",
-                    "leftValue": "={{ $json.body.callback_query }}",
+                    "id": "3751d107-ddb1-429c-bc7f-1bec774ad5d4",
+                    "leftValue": "={{ $('Inbound Webhook').first().json.body.callback_query }}",
                     "rightValue": "",
                     "operator": {
                       "type": "object",
@@ -70,8 +105,8 @@
                 },
                 "conditions": [
                   {
-                    "id": "38e05900-e57e-4c1c-842a-979f480adf1f",
-                    "leftValue": "={{ $json.body.message.location }}",
+                    "id": "4ee837c5-6ce4-4222-905d-5ba909573ea7",
+                    "leftValue": "={{ $('Inbound Webhook').first().json.body.message?.location }}",
                     "rightValue": "",
                     "operator": {
                       "type": "object",
@@ -94,8 +129,8 @@
                 },
                 "conditions": [
                   {
-                    "id": "d87954f6-ff68-4c23-8632-d0e0ce7ad905",
-                    "leftValue": "={{ $json.body.message.voice }}",
+                    "id": "6b33ac15-2b1c-4231-8261-fd3f28880905",
+                    "leftValue": "={{ $('Inbound Webhook').first().json.body.message?.voice }}",
                     "rightValue": "",
                     "operator": {
                       "type": "object",
@@ -118,8 +153,8 @@
                 },
                 "conditions": [
                   {
-                    "id": "d6704366-bd0a-41fd-a86e-cfd797135399",
-                    "leftValue": "={{ $json.body.message.text }}",
+                    "id": "5804a4bb-0c81-4d84-a3db-8c365c8bc41f",
+                    "leftValue": "={{ $('Inbound Webhook').first().json.body.message?.text }}",
                     "rightValue": "",
                     "operator": {
                       "type": "string",
@@ -142,135 +177,728 @@
       }
     },
     {
-      "id": "5f4a6b1c-c600-47a6-b17d-6dffaad5c450",
+      "id": "bed0fab2-8f4b-41cd-b0fe-14a4ee980e1a",
       "name": "Answer callback query",
       "type": "n8n-nodes-base.telegram",
       "typeVersion": 1.2,
       "position": [
-        520,
-        80
+        640,
+        100
       ],
+      "onError": "continueRegularOutput",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Telegram"
+        }
+      },
       "parameters": {
         "resource": "callback",
         "operation": "answerQuery",
-        "queryId": "={{ $json.body.callback_query.id }}",
+        "queryId": "={{ $('Inbound Webhook').first().json.body.callback_query.id }}",
         "additionalFields": {}
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "REPLACE_ON_IMPORT",
-          "name": "Paala Guard Telegram"
-        }
       }
     },
     {
-      "id": "51abc77e-102a-4dca-95a5-be4b685358f0",
-      "name": "Call /agent/resume",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "id": "49814ff5-d3fb-42a3-8873-a8e717c6dc07",
+      "name": "Parse callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
       "position": [
-        760,
-        80
-      ],
-      "parameters": {}
-    },
-    {
-      "id": "037610e9-d58b-40f8-b078-d21a60983159",
-      "name": "Reply: echo button",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
-      "position": [
-        1000,
-        80
+        860,
+        100
       ],
       "parameters": {
-        "chatId": "={{ $('Inbound Webhook').item.json.body.callback_query.message.chat.id }}",
-        "text": "=Paala Guard is starting soon. You tapped: {{ $('Inbound Webhook').item.json.body.callback_query.data }}",
-        "additionalFields": {
-          "appendAttribution": false
-        }
-      },
-      "credentials": {
-        "telegramApi": {
-          "id": "REPLACE_ON_IMPORT",
-          "name": "Paala Guard Telegram"
-        }
+        "jsCode": "// callback_data = \"<action>|<farm_id>|<night_date>\" (built by WF2/WF3 from the agent's buttons)\nconst data = $('Inbound Webhook').first().json.body.callback_query.data || '';\nconst [action, farm_id, night_date] = data.split('|');\nconst flow = ['ack', 'more'].includes(action) ? 'evening' : 'morning';\nreturn [{ json: { action, farm_id, night_date, flow, reply: data, valid: Boolean(action && farm_id && night_date) } }];"
       }
     },
     {
-      "id": "1060fca4-44e8-46e4-8b53-020af374f95e",
-      "name": "Call /agent/onboard",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "id": "bd77b2e3-940a-4c58-b89e-f535a5530031",
+      "name": "Call /agent/resume (button)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        520,
-        260
+        1080,
+        100
       ],
-      "parameters": {}
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/resume",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ farm_id: $json.farm_id, night_date: $json.night_date, flow: $json.flow, reply: $json.reply }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
     },
     {
-      "id": "17ba6f18-525b-412e-8689-1f0c238d9456",
+      "id": "895f6b75-5edd-41ac-8a97-4d90c0fe037c",
+      "name": "Call /agent/onboard (location)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        640,
+        280
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/onboard",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: Number($('Inbound Webhook').first().json.body.message.chat.id), reply: 'location:' + $('Inbound Webhook').first().json.body.message.location.latitude + ',' + $('Inbound Webhook').first().json.body.message.location.longitude }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "08144b1d-36ed-41de-8947-27e29c947e29",
+      "name": "Known chat? (voice)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        460
+      ],
+      "parameters": {
+        "jsCode": "// Until F8 (GET /internal/farm-by-chat), known chats live here: test chat id -> farm_id.\n// Keep real chat ids in n8n only; never export them to git.\nconst known = {\n  'REPLACE_WITH_TEST_CHAT_ID': 'F-AGR-001',\n};\nconst body = $('Inbound Webhook').first().json.body;\nconst chatId = String(body.message.chat.id);\nconst farmId = known[chatId] || null;\nreturn [{ json: { chat_id: chatId, farm_id: farmId, known: Boolean(farmId) } }];"
+      }
+    },
+    {
+      "id": "7fa8df88-e728-4431-b5b9-c5738732fad0",
       "name": "Call /voice/listen",
-      "type": "n8n-nodes-base.noOp",
-      "typeVersion": 1,
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [
-        520,
-        420
+        860,
+        460
       ],
-      "parameters": {}
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.API_BASE }}/voice/listen",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ file_id: $('Inbound Webhook').first().json.body.message.voice.file_id }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
     },
     {
-      "id": "51fc9c0a-b26c-4522-afd3-32e3329e7ffd",
-      "name": "Reply: starting soon",
-      "type": "n8n-nodes-base.telegram",
-      "typeVersion": 1.2,
+      "id": "6466eec0-ddbe-46df-b21d-47bddc083d8f",
+      "name": "Job started?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
       "position": [
-        1000,
+        1080,
+        460
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "021d1e55-c60f-4bca-97f7-fc1dbde656d9",
+              "leftValue": "={{ $json.job_id }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "78364b48-a577-4ce4-9fd5-3f31389384b6",
+      "name": "Wait 5 s",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1300,
+        400
+      ],
+      "webhookId": "8ce46eba-525a-49d1-8af4-7b086855fa05",
+      "parameters": {
+        "amount": 5,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "6ac45d94-ca20-4ddd-aa3f-42f3c863b9ce",
+      "name": "GET /voice/listen/{job_id}",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1520,
         400
       ],
       "parameters": {
-        "chatId": "={{ $('Inbound Webhook').item.json.body.message.chat.id }}",
-        "text": "Paala Guard is starting soon",
-        "additionalFields": {
-          "appendAttribution": false
+        "method": "GET",
+        "url": "={{ $('Config').first().json.API_BASE }}/voice/listen/{{ $('Call /voice/listen').first().json.job_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
         }
       },
       "credentials": {
-        "telegramApi": {
+        "httpHeaderAuth": {
           "id": "REPLACE_ON_IMPORT",
-          "name": "Paala Guard Telegram"
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "9183edc9-b02f-47a3-bb99-6f1a60f4848c",
+      "name": "Transcript status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1740,
+        400
+      ],
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "9987351e-02f0-4ccc-994b-ee130f8e4a09",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "COMPLETED",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "eba37f46-b56b-4374-8d06-ccd9d433ab1d",
+                    "leftValue": "={{ ($json.text || '').trim() }}",
+                    "rightValue": "",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "completed"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "c41db50f-2e75-47e7-9dfd-ee340d992a45",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "IN_PROGRESS",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "c00931d7-026f-47c1-a69f-3a37c0f548bd",
+                    "leftValue": "={{ $runIndex }}",
+                    "rightValue": 7,
+                    "operator": {
+                      "type": "number",
+                      "operation": "lt"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "retry"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "give_up"
         }
       }
     },
     {
-      "id": "9a60db0f-cde3-41a8-843a-3cd98eb8536b",
+      "id": "8bdcee7a-d621-4d23-9e9d-30c56d03bdd2",
+      "name": "Voice text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1960,
+        340
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "50c98efe-3f6e-4292-ad7a-8802dd35b540",
+              "name": "reply",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7cb4a5d1-7d07-4dd5-9a12-47ea57dc9b48",
+      "name": "Voice not understood",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1960,
+        520
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "cd1f79e1-bbc7-4b70-83d7-1c4bacb18b9f",
+              "name": "reply",
+              "value": "",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "15d9ab1a-d096-494e-a98d-869760a4ffee",
+      "name": "Known farm? (voice)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2180,
+        440
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "6b37808e-73ae-4248-a661-ef50062f8b56",
+              "leftValue": "={{ $('Known chat? (voice)').first().json.known }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "5d61f06b-ec25-4c34-a94c-d2ff3f339251",
+      "name": "Call /agent/resume (voice)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        360
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/resume",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ farm_id: $('Known chat? (voice)').first().json.farm_id, night_date: $('Config').first().json.morning_night, flow: 'morning', reply: $json.reply }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "1004e5ad-e732-4b91-8ef0-575ece4cbe97",
+      "name": "Call /agent/onboard (voice)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2400,
+        540
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/onboard",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: Number($('Inbound Webhook').first().json.body.message.chat.id), reply: $json.reply }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "20094e32-4afc-4c4e-98a2-aecb5be1bd78",
+      "name": "Known chat? (text)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        640,
+        760
+      ],
+      "parameters": {
+        "jsCode": "// Until F8 (GET /internal/farm-by-chat), known chats live here: test chat id -> farm_id.\n// Keep real chat ids in n8n only; never export them to git.\nconst known = {\n  'REPLACE_WITH_TEST_CHAT_ID': 'F-AGR-001',\n};\nconst body = $('Inbound Webhook').first().json.body;\nconst chatId = String(body.message.chat.id);\nconst farmId = known[chatId] || null;\nreturn [{ json: { chat_id: chatId, farm_id: farmId, known: Boolean(farmId) } }];"
+      }
+    },
+    {
+      "id": "46c2e587-7926-430c-9445-e44bf8e8b45a",
+      "name": "Known farm? (text)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        860,
+        760
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "3e2c2bfd-c574-4b56-90f1-45898310b286",
+              "leftValue": "={{ $json.known }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "c3f6870d-9c89-46db-9bcc-cd7ff1f693ca",
+      "name": "Call /agent/resume (text)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        700
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/resume",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ farm_id: $json.farm_id, night_date: $('Config').first().json.morning_night, flow: 'morning', reply: $('Inbound Webhook').first().json.body.message.text }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "e8a8c744-1287-4fca-9799-8aa38bfbb7e4",
+      "name": "Call /agent/onboard (text)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1080,
+        860
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/onboard",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 25000
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ chat_id: Number($('Inbound Webhook').first().json.body.message.chat.id), reply: $('Inbound Webhook').first().json.body.message.text }) }}"
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "c0d887f4-d96b-41ca-bb10-3c67c79000f7",
       "name": "Ignore other updates",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
       "position": [
-        520,
-        600
+        640,
+        1000
       ],
       "parameters": {}
     },
     {
-      "id": "dc32e858-f05c-467c-acc7-5cd63f595576",
+      "id": "fd53b93c-2b52-41a0-8c66-6b59837b2cdd",
+      "name": "Has reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2640,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "329f60a8-79bf-4f9d-91da-bd4aaeab4930",
+              "leftValue": "={{ $json.message?.text_hi }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "0e1c9c6f-575f-454c-ab6c-a8e92e2464fd",
+      "name": "Two buttons?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2860,
+        340
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "5301292b-3c71-4153-8ef5-0f2778dc844e",
+              "leftValue": "={{ ($json.message.buttons || []).length }}",
+              "rightValue": 2,
+              "operator": {
+                "type": "number",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "159884c4-db08-40e5-8982-7b1f01fc8767",
+      "name": "Reply with buttons",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3080,
+        260
+      ],
+      "parameters": {
+        "chatId": "={{ ($('Inbound Webhook').first().json.body.callback_query ? $('Inbound Webhook').first().json.body.callback_query.message.chat.id : $('Inbound Webhook').first().json.body.message.chat.id) }}",
+        "text": "={{ $json.message.text_hi }}",
+        "additionalFields": {
+          "appendAttribution": false
+        },
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $json.message.buttons[0].text_hi }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.message.buttons[0].action }}|{{ $json.farm_id }}|{{ $json.night_date }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $json.message.buttons[1].text_hi }}",
+                    "additionalFields": {
+                      "callback_data": "={{ $json.message.buttons[1].action }}|{{ $json.farm_id }}|{{ $json.night_date }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Telegram"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "8bfa8ed1-02e5-43a7-a679-94af59eda25b",
+      "name": "Reply text only",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3080,
+        440
+      ],
+      "parameters": {
+        "chatId": "={{ ($('Inbound Webhook').first().json.body.callback_query ? $('Inbound Webhook').first().json.body.callback_query.message.chat.id : $('Inbound Webhook').first().json.body.message.chat.id) }}",
+        "text": "={{ $json.message.text_hi }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Telegram"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "840845e1-2288-4811-bbba-c97ce2ba4132",
+      "name": "Agent call failed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2640,
+        640
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d07736e3-9f46-4e06-b677-2c3404a53380",
       "name": "Note",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
         -40,
-        -120
+        -200
       ],
       "parameters": {
-        "width": 520,
-        "height": 200,
-        "content": "## WF1 Inbound\nCalled by the telegram-worker Lambda with one Telegram Update as the body.\nHeader X-N8N-Secret is checked by the Webhook node (Header Auth credential).\nn8n never decides: the grey 'Call ...' nodes become HTTP Request nodes to the agent/voice API.\nReplies are English placeholders until the agent returns Hindi text."
+        "width": 860,
+        "height": 260,
+        "content": "## WF1 Inbound\nCalled by the telegram-worker Lambda with one Telegram Update (header X-N8N-Secret).\n- **Button tap**: answerCallbackQuery first, then /agent/resume with the callback_data as reply (ack/more -> flow evening, frost_*/acted_* -> flow morning).\n- **Voice**: /voice/listen, then poll every 5 s up to 8 times; the text (or \"\" if not understood) goes to the agent.\n- **Text**: known chat -> /agent/resume (morning, yesterday); unknown chat -> /agent/onboard.\n- The agent's message is sent as is; its buttons give callback_data = action|farm_id|night_date.\nEdit **Config** and the two **Known chat?** nodes after import. n8n never decides; no AI Agent node."
       }
     }
   ],
   "connections": {
     "Inbound Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
       "main": [
         [
           {
@@ -292,21 +920,21 @@
         ],
         [
           {
-            "node": "Call /agent/onboard",
+            "node": "Call /agent/onboard (location)",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Call /voice/listen",
+            "node": "Known chat? (voice)",
             "type": "main",
             "index": 0
           }
         ],
         [
           {
-            "node": "Reply: starting soon",
+            "node": "Known chat? (text)",
             "type": "main",
             "index": 0
           }
@@ -324,29 +952,65 @@
       "main": [
         [
           {
-            "node": "Call /agent/resume",
+            "node": "Parse callback",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Call /agent/resume": {
+    "Parse callback": {
       "main": [
         [
           {
-            "node": "Reply: echo button",
+            "node": "Call /agent/resume (button)",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Call /agent/onboard": {
+    "Call /agent/resume (button)": {
       "main": [
         [
           {
-            "node": "Reply: starting soon",
+            "node": "Has reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call /agent/onboard (location)": {
+      "main": [
+        [
+          {
+            "node": "Has reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known chat? (voice)": {
+      "main": [
+        [
+          {
+            "node": "Call /voice/listen",
             "type": "main",
             "index": 0
           }
@@ -357,7 +1021,257 @@
       "main": [
         [
           {
-            "node": "Reply: starting soon",
+            "node": "Job started?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice not understood",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Job started?": {
+      "main": [
+        [
+          {
+            "node": "Wait 5 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice not understood",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 5 s": {
+      "main": [
+        [
+          {
+            "node": "GET /voice/listen/{job_id}",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "GET /voice/listen/{job_id}": {
+      "main": [
+        [
+          {
+            "node": "Transcript status",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice not understood",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcript status": {
+      "main": [
+        [
+          {
+            "node": "Voice text",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait 5 s",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Voice not understood",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice text": {
+      "main": [
+        [
+          {
+            "node": "Known farm? (voice)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Voice not understood": {
+      "main": [
+        [
+          {
+            "node": "Known farm? (voice)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known farm? (voice)": {
+      "main": [
+        [
+          {
+            "node": "Call /agent/resume (voice)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call /agent/onboard (voice)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call /agent/resume (voice)": {
+      "main": [
+        [
+          {
+            "node": "Has reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call /agent/onboard (voice)": {
+      "main": [
+        [
+          {
+            "node": "Has reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known chat? (text)": {
+      "main": [
+        [
+          {
+            "node": "Known farm? (text)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Known farm? (text)": {
+      "main": [
+        [
+          {
+            "node": "Call /agent/resume (text)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Call /agent/onboard (text)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call /agent/resume (text)": {
+      "main": [
+        [
+          {
+            "node": "Has reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call /agent/onboard (text)": {
+      "main": [
+        [
+          {
+            "node": "Has reply?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent call failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has reply?": {
+      "main": [
+        [
+          {
+            "node": "Two buttons?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "Two buttons?": {
+      "main": [
+        [
+          {
+            "node": "Reply with buttons",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply text only",
             "type": "main",
             "index": 0
           }
@@ -367,7 +1281,8 @@
   },
   "active": false,
   "settings": {
-    "executionOrder": "v1"
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
   },
   "pinData": {},
   "meta": {
