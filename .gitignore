@@ -18,10 +18,16 @@ build/
 
 # AWS SAM
 .aws-sam/
-samconfig.toml
+# samconfig.toml is committed (no secrets in it)
 
 # Env files (keep examples)
 .env
 .env.*
 !.env.example
 !**/.env.example
+
+# Script caches
+.cache/
+
+# Claude app working folder
+Claude outputs/
