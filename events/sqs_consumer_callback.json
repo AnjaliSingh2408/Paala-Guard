@@ -1,0 +1,18 @@
+{
+  "Records": [
+    {
+      "messageId": "22222222-2222-2222-2222-222222222222",
+      "receiptHandle": "test",
+      "body": "{\"update_id\": 100000002, \"callback_query\": {\"id\": \"4382bfdwdsb323b2d9\", \"data\": \"ack|F-AGR-001|2026-01-12\", \"from\": {\"id\": 111111111, \"is_bot\": false, \"first_name\": \"Test\"}, \"message\": {\"message_id\": 2, \"date\": 1767000000, \"chat\": {\"id\": 111111111, \"type\": \"private\"}, \"text\": \"warning\"}}}",
+      "attributes": {
+        "ApproximateReceiveCount": "1",
+        "SentTimestamp": "1767000000000"
+      },
+      "messageAttributes": {},
+      "md5OfBody": "",
+      "eventSource": "aws:sqs",
+      "eventSourceARN": "arn:aws:sqs:us-east-1:000000000000:paalaguard-telegram",
+      "awsRegion": "us-east-1"
+    }
+  ]
+}

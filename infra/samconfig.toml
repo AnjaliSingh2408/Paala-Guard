@@ -13,4 +13,4 @@ resolve_s3 = true
 s3_prefix = "paalaguard"
 confirm_changeset = true
 # Set your real Amplify domain before deploying (no trailing slash):
-parameter_overrides = "AmplifyOrigin=\"https://main.example.amplifyapp.com\""
+parameter_overrides = "AmplifyOrigin=\"https://main.example.amplifyapp.com\" N8nWf1Url=\"https://n8n.example.com/webhook/wf1-inbound\""

@@ -14,7 +14,11 @@ Parameters:
   InternalSecretName:
     Type: String
     Default: paalaguard/internal
-    Description: Secrets Manager name (key internal_key). Created by scripts/create_secrets.sh, never here.
+    Description: Secrets Manager name (keys internal_key, n8n_webhook_secret). Created by scripts/create_secrets.sh, never here.
+  N8nWf1Url:
+    Type: String
+    Description: n8n WF1 production webhook URL, e.g. https://n8n.example.com/webhook/wf1-inbound
+    Default: https://n8n.example.com/webhook/wf1-inbound
 
 Globals:
   Function:
@@ -209,6 +213,87 @@ Resources:
             Path: /health
             Method: GET
 
+
+  # ---------- Telegram entry path: webhook -> SQS -> n8n WF1 ----------
+  TelegramDLQ:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-telegram-dlq"
+      MessageRetentionPeriod: 1209600       # 14 days to inspect and redrive
+      SqsManagedSseEnabled: true
+
+  TelegramQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      QueueName: !Sub "${AWS::StackName}-telegram"
+      VisibilityTimeout: 180                # 6 x consumer timeout (30 s)
+      MessageRetentionPeriod: 86400         # an update older than a day is useless
+      SqsManagedSseEnabled: true
+      RedrivePolicy:
+        deadLetterTargetArn: !GetAtt TelegramDLQ.Arn
+        maxReceiveCount: 3
+
+  TelegramWebhookFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/telegram_webhook/
+      Handler: handler.handler
+      Timeout: 5
+      MemorySize: 128
+      Environment:
+        Variables:
+          QUEUE_URL: !Ref TelegramQueue
+          TELEGRAM_SECRET_ID: !Ref TelegramSecretName
+      Policies:
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt TelegramQueue.QueueName
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${TelegramSecretName}-??????"
+      Events:
+        Webhook:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /telegram/webhook
+            Method: POST
+
+  SqsConsumerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/sqs_consumer/
+      Handler: handler.handler
+      Timeout: 30
+      MemorySize: 128
+      Environment:
+        Variables:
+          N8N_WF1_URL: !Ref N8nWf1Url
+          N8N_SECRET_ID: !Ref InternalSecretName
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+            # Scoped to this queue only (a SAM "Type: SQS" event would attach an AWS managed policy on all queues).
+            - Effect: Allow
+              Action:
+                - sqs:ReceiveMessage
+                - sqs:DeleteMessage
+                - sqs:ChangeMessageVisibility
+                - sqs:GetQueueAttributes
+              Resource: !GetAtt TelegramQueue.Arn
+
+  SqsConsumerMapping:
+    Type: AWS::Lambda::EventSourceMapping
+    Properties:
+      EventSourceArn: !GetAtt TelegramQueue.Arn
+      FunctionName: !Ref SqsConsumerFunction
+      BatchSize: 1
+      FunctionResponseTypes: [ReportBatchItemFailures]
+      ScalingConfig:
+        MaximumConcurrency: 2                 # do not flood the single n8n instance
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
@@ -226,6 +311,13 @@ Outputs:
     Value: !Ref CheckpointsTable
   AudioCacheTableName:
     Value: !Ref AudioCacheTable
+  TelegramWebhookUrl:
+    Description: Use with scripts/set_telegram_webhook.sh
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/telegram/webhook"
+  TelegramQueueUrl:
+    Value: !Ref TelegramQueue
+  TelegramDLQUrl:
+    Value: !Ref TelegramDLQ
   UserPoolId:
     Value: !Ref UserPool
   UserPoolClientId:
