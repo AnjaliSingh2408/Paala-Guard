@@ -1,0 +1,647 @@
+{
+  "name": "WF2 Evening run",
+  "nodes": [
+    {
+      "id": "e4bed045-9418-415c-8a60-a3409f020428",
+      "name": "WF2 Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "8906eced-5455-433d-be7f-ca15571f7c7a",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wf2-evening",
+        "authentication": "headerAuth",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard WF1 Webhook Secret"
+        }
+      }
+    },
+    {
+      "id": "a51adb81-98a8-4b69-b2a6-a85a466ae60b",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1bce5d6-fe9c-4f7e-8965-66f4431fe428",
+              "name": "API_BASE",
+              "value": "https://REPLACE_API_ID.execute-api.us-east-1.amazonaws.com",
+              "type": "string"
+            },
+            {
+              "id": "1b61aa4c-a3d7-48bc-a359-99a0890c3c20",
+              "name": "AGENT_BASE",
+              "value": "https://REPLACE_API_ID.execute-api.us-east-1.amazonaws.com",
+              "type": "string"
+            },
+            {
+              "id": "dbf574b9-9c36-480d-a07d-1fadc3a1c526",
+              "name": "night_date",
+              "value": "={{ $json.body?.night_date || $now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd') }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "7a457ee8-e3c4-4ff1-89d6-14f705b92830",
+      "name": "Seed farms (until F8)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ],
+      "parameters": {
+        "jsCode": "// Until P2 ships GET /internal/farms-for-run (F8), the seed farms live here.\n// Put your team's own Telegram TEST chat ids in n8n only. Never export real chat ids to git.\nconst farms = [\n  { farm_id: 'F-AGR-001', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-HIS-002', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-BAT-003', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-MZF-004', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-JAI-005', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n];\nreturn farms.map(f => ({ json: f }));"
+      }
+    },
+    {
+      "id": "0cfe41a5-e4bf-406c-8e1d-9323b050fb14",
+      "name": "F8: GET /internal/farms-for-run",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        520
+      ],
+      "disabled": true,
+      "parameters": {
+        "url": "={{ $('Config').first().json.API_BASE }}/internal/farms-for-run",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      }
+    },
+    {
+      "id": "0ccdaaaa-0042-4dfe-9164-00cf34cfa27f",
+      "name": "Skip paused",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2,
+      "position": [
+        660,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "486bfb20-a3cf-4ba4-8e0a-8249968e4ea6",
+              "leftValue": "={{ $json.paused }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "75ae4a6d-e693-4b2b-ba3d-fa6c62091aea",
+      "name": "Loop farms",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        300
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    },
+    {
+      "id": "735c99aa-70f7-48e1-bd54-385df68e9af7",
+      "name": "Agent evening",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        380
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.AGENT_BASE }}/agent/evening",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ farm_id: $json.farm_id, night_date: $('Config').first().json.night_date }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      }
+    },
+    {
+      "id": "838524f2-1a65-4b19-a320-996635cb76c5",
+      "name": "WARN and send?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "a3e92513-02f6-4365-8113-0be3f158ab58",
+              "leftValue": "={{ $json.risk }}",
+              "rightValue": "WARN",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "41c35433-8a7e-477f-bbc4-5a2bc7f73437",
+              "leftValue": "={{ $json.send }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "9494a597-aa86-4c4b-8455-8974a40aaa4a",
+      "name": "Speak + send voice",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        200
+      ],
+      "onError": "continueRegularOutput",
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Config').first().json.API_BASE }}/voice/speak",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ text_hi: $('Agent evening').item.json.message.text_hi, chat_id: $('Loop farms').item.json.chat_id }) }}",
+        "options": {
+          "timeout": 25000
+        }
+      },
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Internal Key"
+        }
+      }
+    },
+    {
+      "id": "14f0e69e-50ff-481d-a93e-4e04410258ad",
+      "name": "Send warning text",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1760,
+        200
+      ],
+      "onError": "continueErrorOutput",
+      "parameters": {
+        "chatId": "={{ $('Loop farms').item.json.chat_id }}",
+        "text": "={{ $('Agent evening').item.json.message.text_hi }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "={{ $('Agent evening').item.json.message.buttons[0].text_hi }}",
+                    "additionalFields": {
+                      "callback_data": "=ack|{{ $('Agent evening').item.json.farm_id }}|{{ $('Agent evening').item.json.night_date }}"
+                    }
+                  },
+                  {
+                    "text": "={{ $('Agent evening').item.json.message.buttons[1].text_hi }}",
+                    "additionalFields": {
+                      "callback_data": "=more|{{ $('Agent evening').item.json.farm_id }}|{{ $('Agent evening').item.json.night_date }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Telegram"
+        }
+      }
+    },
+    {
+      "id": "14c58db0-0e01-4524-90a6-6b9e7a6fd099",
+      "name": "Outcome: warned",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1980,
+        120
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "192f4a4b-ca57-4227-b043-510a2c37c833",
+              "name": "farm_id",
+              "value": "={{ $('Loop farms').item.json.farm_id }}",
+              "type": "string"
+            },
+            {
+              "id": "f17e9c1e-837b-49ab-99ca-60a8b1399ad5",
+              "name": "outcome",
+              "value": "warned",
+              "type": "string"
+            },
+            {
+              "id": "d66cd5aa-e109-4668-a5a6-a3eeeaa863a2",
+              "name": "note",
+              "value": "={{ $('Speak + send voice').item.json.sent ? 'voice + text' : 'text only (voice failed)' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6f71789d-efc5-42cf-ad13-f609d24919e1",
+      "name": "Outcome: watch/none",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        420
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "19135388-0911-4a12-9996-c45da0acac40",
+              "name": "farm_id",
+              "value": "={{ $('Loop farms').item.json.farm_id }}",
+              "type": "string"
+            },
+            {
+              "id": "ab7fdb07-38c4-4c31-9e5f-6a72dad06ee1",
+              "name": "outcome",
+              "value": "={{ $json.risk === 'WATCH' ? 'watch' : 'none' }}",
+              "type": "string"
+            },
+            {
+              "id": "e770a14b-92cb-41d5-882e-4d7237acf8e2",
+              "name": "note",
+              "value": "={{ $json.risk === 'WARN' ? 'WARN but not sent (already sent tonight or paused)' : '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "51cedabe-fa32-4b0b-b487-677676ba3044",
+      "name": "Outcome: failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1540,
+        620
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "b332bc9b-e8fd-4c5a-b107-acd218c13524",
+              "name": "farm_id",
+              "value": "={{ $('Loop farms').item.json.farm_id }}",
+              "type": "string"
+            },
+            {
+              "id": "f2867f0c-a5df-421e-851c-1793c23ddc31",
+              "name": "outcome",
+              "value": "failed",
+              "type": "string"
+            },
+            {
+              "id": "2c8570bb-5770-463f-ae62-e47d9165896b",
+              "name": "note",
+              "value": "={{ ($json.error && ($json.error.message || $json.error)) || 'request failed' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "ec4e62da-b65b-4836-a615-c48c1794b06d",
+      "name": "Outcome: send failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1980,
+        300
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "09ca396e-b1be-4561-867b-df8c27eefcef",
+              "name": "farm_id",
+              "value": "={{ $('Loop farms').item.json.farm_id }}",
+              "type": "string"
+            },
+            {
+              "id": "a541de10-6df3-4c54-a0b1-f1645aa17b42",
+              "name": "outcome",
+              "value": "failed",
+              "type": "string"
+            },
+            {
+              "id": "3980e05f-f11c-4796-a789-e7d88e432db5",
+              "name": "note",
+              "value": "telegram sendMessage failed",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "033ffc25-75bd-49b2-b644-edea795268ef",
+      "name": "Summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Runs once after the loop. Every farm ends with exactly one `outcome`.\nconst counts = { warned: 0, watch: 0, none: 0, failed: 0 };\nconst details = [];\nfor (const item of $input.all()) {\n  const o = item.json.outcome;\n  if (o in counts) counts[o] += 1;\n  details.push({ farm_id: item.json.farm_id, outcome: o, note: item.json.note || '' });\n}\nreturn [{ json: { night_date: $('Config').first().json.night_date, ...counts, details } }];"
+      }
+    },
+    {
+      "id": "1de3c2bb-ac3f-401b-8ae5-ef71c8d94b25",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -160
+      ],
+      "parameters": {
+        "width": 760,
+        "height": 240,
+        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\"}, default today in Asia/Kolkata.\n1. Edit **Config** (API base URL) and **Seed farms** (test chat ids) after import. In F8, replace Seed farms with the disabled HTTP node.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node."
+      }
+    }
+  ],
+  "connections": {
+    "WF2 Webhook": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Seed farms (until F8)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Seed farms (until F8)": {
+      "main": [
+        [
+          {
+            "node": "Skip paused",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip paused": {
+      "main": [
+        [
+          {
+            "node": "Loop farms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop farms": {
+      "main": [
+        [
+          {
+            "node": "Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agent evening",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agent evening": {
+      "main": [
+        [
+          {
+            "node": "WARN and send?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outcome: failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WARN and send?": {
+      "main": [
+        [
+          {
+            "node": "Speak + send voice",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outcome: watch/none",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Speak + send voice": {
+      "main": [
+        [
+          {
+            "node": "Send warning text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send warning text": {
+      "main": [
+        [
+          {
+            "node": "Outcome: warned",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Outcome: send failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: warned": {
+      "main": [
+        [
+          {
+            "node": "Loop farms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: watch/none": {
+      "main": [
+        [
+          {
+            "node": "Loop farms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: failed": {
+      "main": [
+        [
+          {
+            "node": "Loop farms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Outcome: send failed": {
+      "main": [
+        [
+          {
+            "node": "Loop farms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
