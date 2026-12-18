@@ -5,7 +5,7 @@ Owner: **P3**. Hosting: `docs/n8n-hosting.md`. API shapes: `docs/contracts.md`.
 | File | Workflow | Status |
 |---|---|---|
 | `workflows/wf1_inbound.json` | WF1 Inbound (Telegram updates from the telegram-worker Lambda) | Skeleton: echo replies, placeholder nodes |
-| – | WF2 Evening run | To do |
+| `workflows/wf2_evening.json` | WF2 Evening run (16:30 IST, called by the schedule Lambda) | Working with seed farms; swap to `/internal/farms-for-run` in F8 |
 | – | WF3 Morning follow-up | To do |
 | – | WF4 Error alerts | To do |
 
@@ -27,6 +27,56 @@ Inbound Webhook (POST /webhook/wf1-inbound, Header Auth X-N8N-Secret)
 - The three `Call …` nodes are **No Operation placeholders**. Replace each with an HTTP Request node that sends the `X-Internal-Key` header from an n8n Header Auth credential.
 - The Webhook node answers `200` as soon as it receives the update.
 
+## WF2 Evening run
+
+```
+WF2 Webhook (POST /webhook/wf2-evening, Header Auth X-N8N-Secret, answers at once)
+  → Config (API_BASE, AGENT_BASE, night_date = body.night_date or today in Asia/Kolkata)
+  → Seed farms (until F8) → Skip paused → Loop farms (1 at a time)
+        → Agent evening  POST {AGENT_BASE}/agent/evening {farm_id, night_date}
+             ├─ error ───────────────────────────────────────────────→ Outcome: failed ──┐
+             └─ WARN and send?                                                            │
+                  ├─ yes → Speak + send voice  POST {API_BASE}/voice/speak               │
+                  │          {text_hi, chat_id}  (the Lambda sends the voice note)        │
+                  │        → Send warning text (Telegram sendMessage + ack/more buttons)  │
+                  │             ├─ ok    → Outcome: warned ───────────────────────────────┤
+                  │             └─ error → Outcome: send failed ──────────────────────────┤
+                  └─ no  → Outcome: watch/none (nothing sent) ────────────────────────────┤
+        ◄────────────────────────────────────────────────────────────── back to Loop farms ┘
+  → Summary  {night_date, warned, watch, none, failed, details[]}
+```
+- **Why the voice is sent by `/voice/speak`:**
+  - n8n's Telegram node has no *Send Voice* operation.
+  - Calling the Bot API from an HTTP Request node would put the bot token in the workflow.
+  - So with `chat_id`, `/voice/speak` sends the voice note itself, first by presigned URL and, if Telegram can't fetch that, by uploading the file. It returns `sent: true|false`.
+  - The text message is always sent afterwards, so if the voice fails the farmer still gets the text.
+- **Buttons:**
+  - The labels come from the agent (`message.buttons[i].text_hi`, taken from `strings_hi.json`).
+  - The callback data is `ack|<farm_id>|<night_date>` and `more|<farm_id>|<night_date>`, at most 30 bytes.
+- **WATCH or NONE:** nothing is sent. WARN with `send:false` (already sent tonight, or paused) counts as `none`, with a note.
+- **One farm failing doesn't stop the others:** its outcome is `failed` and the loop goes on.
+- **Where to see the summary:** the webhook answers straight away, because 5 farms can take more than 30 s. The summary is the output of the **Summary** node in the execution log. WF4 will alert on `failed > 0`.
+
+**After importing WF2:**
+1. **Config:** set `API_BASE` and `AGENT_BASE` to the stack's `ApiUrl` (both routes are on the same HTTP API).
+2. **Seed farms (until F8):** replace `REPLACE_WITH_TEST_CHAT_ID` with your team's own **test** chat ids. Keep these edits only in n8n.
+3. **Credentials:** select them on the Webhook, Agent evening, Speak + send voice and Send warning text nodes.
+4. **In F8:**
+   - Enable the disabled node **F8: GET /internal/farms-for-run**.
+   - Connect it between Config and Skip paused, and delete Seed farms.
+   - If the endpoint returns `{farms: [...]}`, add a *Split Out* node on `farms`.
+
+**Test (pick a past frost night so WARN is likely):**
+```bash
+curl -s -X POST "https://<N8N_DOMAIN>/webhook/wf2-evening" \
+  -H "X-N8N-Secret: <n8n_webhook_secret>" -H "Content-Type: application/json" \
+  -d '{"night_date":"<DEMO_DATE>"}'
+```
+- **Expected:**
+  - Test chats for WARN farms get a voice note, then the Hindi text with two buttons.
+  - The Summary node shows the counts.
+- **Running it again for the same night:** no new messages, because of the agent's one-warning-per-night rule, and the warned farms now count as `none`.
+
 ## 1. Create the credentials (once per n8n instance)
 
 In n8n: **Overview → Credentials → Create**. The names must match exactly, so imported nodes find them.
@@ -34,8 +84,8 @@ In n8n: **Overview → Credentials → Create**. The names must match exactly, s
 | Credential name | Type | Value |
 |---|---|---|
 | `Paala Guard Telegram` | Telegram API | Access Token = `bot_token` from Secrets Manager `paalaguard/telegram` |
-| `Paala Guard WF1 Webhook Secret` | Header Auth | Name `X-N8N-Secret`, Value = a random string (`openssl rand -hex 32`) |
-| `Paala Guard Internal Key` (for the later HTTP Request nodes) | Header Auth | Name `X-Internal-Key`, Value = `internal_key` from `paalaguard/internal` |
+| `Paala Guard WF1 Webhook Secret` | Header Auth | Name `X-N8N-Secret`, Value = `n8n_webhook_secret` from `paalaguard/internal`. Used by **WF1 and WF2** (the name is kept so the WF1 export still matches) |
+| `Paala Guard Internal Key` (WF2, and the WF1 placeholders later) | Header Auth | Name `X-Internal-Key`, Value = `internal_key` from `paalaguard/internal` |
 
 Read a secret value only on your own machine, and paste it straight into n8n:
 ```bash
@@ -96,5 +146,5 @@ grep -n '"pinData"' n8n/workflows/*.json
 
 ## Open points (need a decision or a contract PR)
 
-- **Where the `X-N8N-Secret` value lives.** I suggest adding a key `n8n_webhook_secret` to `paalaguard/internal`, which the telegram-worker and trigger Lambdas read. That isn't in `docs/contracts.md` yet.
+- **`X-N8N-Secret`** now lives in `paalaguard/internal` as `n8n_webhook_secret` (created by `scripts/create_secrets.sh`). Record it in `docs/contracts.md`.
 - **Text messages from known farmers.** `/agent/resume` needs `farm_id`, `night_date` and `flow`, which n8n doesn't know from a Telegram message (and n8n has no AWS access to look them up). The contract needs either `/agent/onboard` to accept any `chat_id` and route inside the agent, or a single inbound endpoint. Until that's decided, the text branch only echoes.
