@@ -96,16 +96,6 @@ Resources:
         - { AttributeName: farm_id, KeyType: HASH }
         - { AttributeName: night_date, KeyType: RANGE }
 
-  AdviceLibraryTable:
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: !Sub "${AWS::StackName}-AdviceLibrary"
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - { AttributeName: advice_id, AttributeType: S }
-      KeySchema:
-        - { AttributeName: advice_id, KeyType: HASH }
-
   # LangGraph checkpoints, written by langgraph-checkpoint-aws (DynamoDBSaver).
   # Its key layout is PK/SK; PK contains thread_id = <farm_id>#<night_date>#<flow>. Items expire via "ttl".
   # (Renamed from -Checkpoints so CloudFormation can replace the old thread_id-keyed table.)
@@ -232,7 +222,7 @@ Resources:
               audience:
                 - !Ref UserPoolClient
 
-  # Placeholder route so the API deploys before real functions exist. No auth, no data.
+  # GET /health: liveness check for deploys and API-CHECKS.md. No auth, no data.
   HealthFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -949,8 +939,6 @@ Outputs:
     Value: !Ref RunsTable
   FeedbackTableName:
     Value: !Ref FeedbackTable
-  AdviceLibraryTableName:
-    Value: !Ref AdviceLibraryTable
   CheckpointsTableName:
     Value: !Ref CheckpointsTable
   AgentFunctionName:
@@ -970,12 +958,6 @@ Outputs:
     Value: !Ref UserPool
   UserPoolClientId:
     Value: !Ref UserPoolClient
-  TelegramSecretArnPattern:
-    Description: For IAM policies of later functions (the -?????? suffix is added by Secrets Manager)
-    Value: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${TelegramSecretName}-??????"
-  InternalSecretArnPattern:
-    Description: For IAM policies of later functions
-    Value: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
   AdminTopicArn:
     Value: !Ref AdminTopic
   AdminSummaryFunctionName:
