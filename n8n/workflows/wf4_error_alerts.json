@@ -1,0 +1,140 @@
+{
+  "id": "PaalaGuardWF4Err",
+  "name": "WF4 Error alerts",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "f1c4ebb4-f81d-455f-b209-9ec175c205d1",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "21da07a5-0709-45bc-998b-01f777447dbb",
+              "name": "TEAM_CHAT_ID",
+              "value": "REPLACE_WITH_TEAM_GROUP_CHAT_ID",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d1443996-55de-430f-8ac5-d0763147ebac",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds one plain-text alert for the team chat from the Error Trigger output.\n// Two shapes: a failed execution ({execution, workflow}) or a failed trigger ({trigger, workflow}).\nconst e = $('Error Trigger').first().json;\nconst wf = e.workflow || {};\nconst ex = e.execution || {};\nconst trig = e.trigger || {};\nconst err = ex.error || trig.error || {};\nconst node = ex.lastNodeExecuted || err.node?.name || (trig.error ? 'trigger node' : 'unknown');\nconst clip = (s, n) => { s = String(s ?? '').replace(/\\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };\nconst lines = [\n  '⚠️ Paala Guard: workflow failed',\n  `Workflow: ${wf.name || 'unknown'}${wf.id ? ' (' + wf.id + ')' : ''}`,\n  `Failed node: ${node}`,\n  `Error: ${clip(err.message || err.description || 'no message', 700)}`,\n  `Time: ${$now.setZone('Asia/Kolkata').toFormat('yyyy-MM-dd HH:mm:ss')} IST`,\n  `Execution: ${ex.url || (ex.id ? 'id ' + ex.id + ' (no URL: set N8N_EDITOR_BASE_URL)' : 'not saved')}`,\n];\nif (ex.mode || trig.mode) lines.push(`Mode: ${ex.mode || trig.mode}`);\nif (ex.retryOf) lines.push(`Retry of execution: ${ex.retryOf}`);\n// Never add stack traces or input data here: the alert goes to a chat, and inputs can hold farmer data.\nreturn [{ json: { text: lines.join('\\n') } }];"
+      },
+      "id": "7cfb3be8-2685-415d-b228-aee1a39ac8e3",
+      "name": "Build alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Config').first().json.TEAM_CHAT_ID }}",
+        "text": "={{ $json.text }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "2372955d-c143-4386-b9ac-0cc49cdb0747",
+      "name": "Send alert to team",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        660,
+        300
+      ],
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_ON_IMPORT",
+          "name": "Paala Guard Telegram"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "width": 640,
+        "height": 260,
+        "content": "## WF4 Error alerts\nThe error workflow of WF1, WF2 and WF3 (their Settings → Error workflow). It runs when an automatic execution of those fails, not for manual test runs.\n1. **Config:** put the team group chat id (a negative number) here only, never in git.\n2. **Send alert to team:** pick the `Paala Guard Telegram` credential. The bot must be a member of the group.\n3. **Publish/activate** this workflow, or it never runs.\nThe alert has the workflow, failed node, error message, time (IST) and execution link; never stack traces or farmer data."
+      },
+      "id": "bb1ec05a-6220-446a-a35e-1ab752bbfa2e",
+      "name": "Note",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -20
+      ]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Build alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build alert": {
+      "main": [
+        [
+          {
+            "node": "Send alert to team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Asia/Kolkata"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

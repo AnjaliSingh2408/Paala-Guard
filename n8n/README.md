@@ -2,14 +2,50 @@
 
 Owner: **P3**. Hosting: `docs/n8n-hosting.md`. API shapes: `docs/contracts.md`.
 
-| File | Workflow | Status |
-|---|---|---|
-| `workflows/wf1_inbound.json` | WF1 Inbound (Telegram updates from the telegram-worker Lambda) | Connected to the agent and voice APIs; known chats from a Code node until F8 |
-| `workflows/wf2_evening.json` | WF2 Evening run (16:30 IST, called by the schedule Lambda) | Working with seed farms; swap to `/internal/farms-for-run` in F8 |
-| `workflows/wf3_morning.json` | WF3 Morning follow-up (07:30 IST, called by the schedule Lambda) | Working with seed farms; swap to `/internal/farms-for-run` in F8 |
-| – | WF4 Error alerts | To do |
+| File | Workflow | n8n id | Status |
+|---|---|---|---|
+| `workflows/wf4_error_alerts.json` | WF4 Error alerts (Error Trigger → team Telegram group) | `PaalaGuardWF4Err` | Error workflow of WF1–WF3 |
+| `workflows/wf1_inbound.json` | WF1 Inbound (Telegram updates from the telegram-worker Lambda) | `PaalaGuardWF1Inb` | Connected to the agent and voice APIs; known chats from a Code node until F8 |
+| `workflows/wf2_evening.json` | WF2 Evening run (16:30 IST, called by the schedule Lambda and `/simulate/evening`) | `PaalaGuardWF2Eve` | Working with seed farms; optional `farm_ids`; swap to `/internal/farms-for-run` in F8 |
+| `workflows/wf3_morning.json` | WF3 Morning follow-up (07:30 and 10:00 IST, called by the schedule Lambda) | `PaalaGuardWF3Mor` | Working with seed farms; swap to `/internal/farms-for-run` in F8 |
+
+The ids are fixed so a CLI import keeps them. That is how WF1–WF3 find WF4 (`settings.errorWorkflow = "PaalaGuardWF4Err"`), and how a re-import updates a workflow instead of adding a copy.
 
 Rules: n8n never decides. It calls the agent and sends what the agent returns. Do not use the n8n **AI Agent** node. All user-facing Hindi comes from the agent (`shared/strings_hi.json`), never typed into n8n.
+
+## WF4 Error alerts
+
+```
+Error Trigger → Config (TEAM_CHAT_ID) → Build alert (Code) → Send alert to team (Telegram, 3 tries)
+```
+The alert is plain text:
+```
+⚠️ Paala Guard: workflow failed
+Workflow: WF2 Evening run (PaalaGuardWF2Eve)
+Failed node: Fail run so WF4 alerts
+Error: WF2 evening 2026-01-11: 2 of 5 farm(s) failed: F-AGR-001 (agent timeout); F-BAT-003
+Time: 2026-12-19 16:31:02 IST
+Execution: https://<N8N_DOMAIN>/workflow/PaalaGuardWF2Eve/executions/231
+Mode: webhook
+```
+- **When it runs:** n8n only starts an error workflow when an **automatic** run fails (webhook or schedule), never a manual test run. WF4 must be **published/active**.
+- **What counts as failed:**
+  - WF1: an agent call failed.
+  - WF2 and WF3: one or more farms failed (one alert per run, listing them).
+  - Any workflow: an unexpected node error, or a trigger that cannot start (e.g. a webhook path already in use; "Execution: not saved" then).
+- **Not in the alert:** stack traces, node input data or chat ids. The error message is clipped at 700 characters.
+- **Execution link:** it needs `N8N_EDITOR_BASE_URL` (set in `infra/n8n/docker-compose.yml`) and saved failed executions (n8n's default).
+- **After importing:**
+  - In **Config**, set `TEAM_CHAT_ID` to the team group's chat id: a negative number like `-100…`. Add the bot to the group, then open the group in Telegram Web (`web.telegram.org/k/`): the address ends with `#-100…`, and that number is the chat id. Don't use `getUpdates` (the bot uses a webhook) and don't message the bot in the group (WF1 would start a sign-up for the group). Keep the id only in n8n, never in git.
+  - Pick `Paala Guard Telegram` on **Send alert to team**.
+
+**Test** (manual runs do not alert, so break a production call on purpose):
+```bash
+# 1. In WF2 → Config, set AGENT_BASE to https://example.invalid and save. 2. Then:
+curl -s -X POST "https://<N8N_DOMAIN>/webhook/wf2-evening" -H "X-N8N-Secret: <n8n_webhook_secret>" \
+  -H "Content-Type: application/json" -d '{"night_date":"<DEMO_DATE>","farm_ids":["F-AGR-001"]}'
+```
+The team group should get one alert naming F-AGR-001. Put `AGENT_BASE` back afterwards.
 
 ## WF1 Inbound
 
@@ -33,7 +69,7 @@ every agent reply → Has reply? → Two buttons? → Telegram "Reply with butto
 - **Voice that can't be understood** (a failed job, `fallback:true`, empty text, or still running after 8 tries): n8n sends `reply: ""`. The agent answers with `voice_retry`, asking the farmer to tap the buttons.
 - **Known chats:** until F8, the two **Known chat?** Code nodes hold `test chat id → farm_id`. In F8, replace both with `GET /internal/farm-by-chat` (P2).
 - **Assumption for text and voice from known farms:** they're treated as an answer to the **morning** question about **yesterday**. Button taps carry their own farm and night, so they're always exact.
-- **If an agent call fails,** the farmer gets no reply, and WF4 will alert.
+- **If an agent call fails,** the farmer gets no reply. The run stops at **Agent call failed** (a *Stop and Error* node), so WF4 alerts the team.
 
 ## WF3 Morning follow-up
 
@@ -49,6 +85,7 @@ WF3 Webhook (POST /webhook/wf3-morning, X-N8N-Secret) → Config (night_date = b
 - **Which farms are asked:**
   - Until F8, every seed farm is asked.
   - In F8, enable **F8: GET /internal/farms-for-run (WARN, WATCH)**, which returns only the farms whose Run for `night_date` was WARN or WATCH, and remove Seed farms.
+- **Alerts:** like WF2, a run with any failed farm fails after the Summary, so WF4 sends one alert.
 - **Where the answers go:** they arrive in WF1 as button taps. The agent then asks `q_acted` with `acted_yes`/`acted_no` buttons, and finally says `thanks`, or `learn_earlier` when frost came on a night it hadn't warned about.
 
 **After importing WF3:**
@@ -91,7 +128,8 @@ WF2 Webhook (POST /webhook/wf2-evening, Header Auth X-N8N-Secret, answers at onc
   - The callback data is `ack|<farm_id>|<night_date>` and `more|<farm_id>|<night_date>`, at most 30 bytes.
 - **WATCH or NONE:** nothing is sent. WARN with `send:false` (already sent tonight, or paused) counts as `none`, with a note.
 - **One farm failing doesn't stop the others:** its outcome is `failed` and the loop goes on.
-- **Where to see the summary:** the webhook answers straight away, because 5 farms can take more than 30 s. The summary is the output of the **Summary** node in the execution log. WF4 will alert on `failed > 0`.
+- **Where to see the summary:** the webhook answers straight away, because 5 farms can take more than 30 s. The summary is the output of the **Summary** node in the execution log.
+- **Alerts:** if any farm failed, **Any farm failed?** → **Fail run so WF4 alerts** makes the run fail after all farms are done. WF4 then sends one alert listing the failed farm ids.
 
 **After importing WF2:**
 1. **Config:** set `API_BASE` and `AGENT_BASE` to the stack's `ApiUrl` (both routes are on the same HTTP API).
@@ -130,20 +168,30 @@ aws secretsmanager get-secret-value --region us-east-1 --secret-id paalaguard/te
 ```
 The telegram-worker Lambda must send the same `X-N8N-Secret` value. Store it in Secrets Manager, not in Lambda environment variables or in git (see *Open points*).
 
-## 2. Import the workflow
+## 2. Import the workflows (in this order)
 
-**In the n8n UI:** **Workflows → Add workflow → ⋯ menu → Import from File** → choose `n8n/workflows/wf1_inbound.json`.
-Then open each node with a credential warning (Inbound Webhook, Answer callback query, both Reply nodes) and pick the credential from §1. Save, then **Publish/Activate** the workflow.
+1. **WF4 Error alerts** first, because the other three point to it as their error workflow.
+2. **WF1 Inbound**
+3. **WF2 Evening run**
+4. **WF3 Morning follow-up**
 
-**From the server (CLI):**
+Then, in each of the four: pick the credentials (§1), fill in **Config** / **Seed farms**, save and **Publish/Activate**. Imported workflows always start inactive. Activate WF4 too, or nothing alerts.
+
+**From the server (CLI, recommended):** keeps the fixed ids, so WF1–WF3 are already linked to WF4.
 ```bash
-scp -i <key.pem> n8n/workflows/wf1_inbound.json ubuntu@<STATIC_IP>:~/n8n/
+scp -i <key.pem> n8n/workflows/wf*.json ubuntu@<STATIC_IP>:~/n8n/
 ssh -i <key.pem> ubuntu@<STATIC_IP>
 cd ~/n8n
-docker compose cp wf1_inbound.json n8n:/home/node/wf1_inbound.json
-docker compose exec -u node n8n n8n import:workflow --input=/home/node/wf1_inbound.json
+for f in wf4_error_alerts wf1_inbound wf2_evening wf3_morning; do
+  docker compose cp $f.json n8n:/home/node/$f.json
+  docker compose exec -u node n8n n8n import:workflow --input=/home/node/$f.json
+done
 ```
-You still need to select the credentials in the UI after a CLI import.
+A CLI import **overwrites** a workflow with the same id: export your edits in n8n first if you want to keep them. If you imported WF1–WF3 earlier through the UI, they have other ids: delete those old copies first, because two workflows with the same webhook path cannot both be active.
+
+**In the n8n UI:** **Workflows → Add workflow → ⋯ menu → Import from File**, in the same order. The UI gives each workflow a new id, so afterwards open WF1, WF2 and WF3 → **⋯ → Settings → Error workflow** → choose **WF4 Error alerts** → **Save**.
+
+**Check the link:** WF1–WF3 → Settings shows *Error workflow: WF4 Error alerts*.
 
 ## 3. Test
 
@@ -154,7 +202,7 @@ curl -s -X POST "https://<N8N_DOMAIN>/webhook/wf1-inbound" \
   -H "X-N8N-Secret: <value from the credential>" \
   -d '{"update_id":1,"message":{"message_id":1,"chat":{"id":<YOUR_TEST_CHAT_ID>,"type":"private"},"date":0,"text":"hello"}}'
 ```
-- **Expected, unknown chat:** the agent's onboarding reply ("पाला गार्ड जल्द ही शुरू हो रहा है…", "Paala Guard is starting soon…").
+- **Expected, unknown chat:** the first sign-up message (welcome, then "send your farm's location").
 - **Expected, chat listed in *Known chat?*:** the agent's morning-flow reply (for "hello": धन्यवाद! "Thank you!").
 - Without the header: `403`.
 - While the workflow is not active, use `/webhook-test/wf1-inbound` and press **Listen for test event** first.
@@ -163,7 +211,13 @@ To test a button tap, tap a real inline button (run WF3 first). With a fake `cal
 
 ## 4. Export and check for secrets before committing
 
-Export (see `docs/n8n-hosting.md` §7), then copy the files into `n8n/workflows/`. Before every commit:
+Export all four with their fixed ids, then copy the files into `n8n/workflows/` under the same names:
+```bash
+docker compose exec -u node n8n sh -c 'mkdir -p /home/node/export && for id in PaalaGuardWF4Err PaalaGuardWF1Inb PaalaGuardWF2Eve PaalaGuardWF3Mor; do n8n export:workflow --id=$id --pretty --output=/home/node/export/$id.json; done'
+docker compose cp n8n:/home/node/export ./export      # then scp to your laptop and rename:
+# PaalaGuardWF4Err.json -> wf4_error_alerts.json, ...WF1Inb -> wf1_inbound.json, ...WF2Eve -> wf2_evening.json, ...WF3Mor -> wf3_morning.json
+```
+Before committing, put the placeholders back (test chat ids in **Seed farms** / **Known chat?**, `TEAM_CHAT_ID` in WF4, the API ids in **Config**). Then, before every commit:
 ```bash
 # 1. Bot tokens look like 123456789:AA...
 grep -nE '[0-9]{8,10}:[A-Za-z0-9_-]{30,}' n8n/workflows/*.json
@@ -184,4 +238,4 @@ grep -n '"pinData"' n8n/workflows/*.json
 ## Open points (need a decision or a contract PR)
 
 - **`X-N8N-Secret`** now lives in `paalaguard/internal` as `n8n_webhook_secret` (created by `scripts/create_secrets.sh`). Record it in `docs/contracts.md`.
-- **Chat → farm lookup (F8).** WF1 needs `GET /internal/farm-by-chat?chat_id=` and WF2/WF3 need `GET /internal/farms-for-run`. Until then, Code nodes hold test data. Better still, the agent could take every free-text message itself (`/agent/inbound {chat_id, reply}`) and work out the farm, night and flow, so n8n needs no lookup at all.
+- **Chat → farm lookup.** `/agent/onboard` now takes every text, voice transcript and location and finds the farm by `chat_id` itself (contracts §3.3). WF1's **Known chat?** Code nodes can be emptied so all text goes to `/agent/onboard`. `GET /internal/farms-for-run` exists (P2), so WF2/WF3 can drop **Seed farms** (F8 steps above).

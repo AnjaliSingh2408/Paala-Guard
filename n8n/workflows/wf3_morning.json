@@ -1,4 +1,5 @@
 {
+  "id": "PaalaGuardWF3Mor",
   "name": "WF3 Morning follow-up",
   "nodes": [
     {
@@ -450,8 +451,53 @@
       "parameters": {
         "width": 760,
         "height": 220,
-        "content": "## WF3 Morning follow-up\nCalled by the schedule Lambda at 07:30 IST (POST /webhook/wf3-morning, X-N8N-Secret). Body may hold {\"night_date\"}; default **yesterday** in Asia/Kolkata.\nFor each farm: /agent/morning -> if send, Telegram question with the agent's 2 buttons (callback_data = action|farm_id|night_date, e.g. frost_yes|F-AGR-001|2026-01-12). The answers arrive in WF1.\nUntil F8 the seed farms are all asked; with F8 only farms whose Run was WARN or WATCH."
+        "content": "## WF3 Morning follow-up\nCalled by the schedule Lambda at 07:30 IST (POST /webhook/wf3-morning, X-N8N-Secret). Body may hold {\"night_date\"}; default **yesterday** in Asia/Kolkata.\nFor each farm: /agent/morning -> if send, Telegram question with the agent's 2 buttons (callback_data = action|farm_id|night_date, e.g. frost_yes|F-AGR-001|2026-01-12). The answers arrive in WF1.\nUntil F8 the seed farms are all asked; with F8 only farms whose Run was WARN or WATCH.\nErrors: Settings → Error workflow = **WF4 Error alerts**. Farms that failed make the run fail after the Summary, so WF4 alerts once per run."
       }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "58c8305f-df96-433c-82e8-e82345140af9",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0f0d7d36-2def-4951-96c5-9e019b6e5404",
+      "name": "Any farm failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'WF3 morning ' + $json.night_date + ': ' + $json.failed + ' of ' + ($json.asked + $json.skipped + $json.failed) + ' farm(s) failed: ' + $json.details.filter(d => d.outcome === 'failed').map(d => d.farm_id + (d.note ? ' (' + d.note + ')' : '')).join('; ') }}"
+      },
+      "id": "9c2237e1-fadf-4f50-860c-02ea6eab5432",
+      "name": "Fail run so WF4 alerts",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -40
+      ]
     }
   ],
   "connections": {
@@ -625,12 +671,36 @@
           }
         ]
       ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Any farm failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any farm failed?": {
+      "main": [
+        [
+          {
+            "node": "Fail run so WF4 alerts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "PaalaGuardWF4Err"
   },
   "pinData": {},
   "meta": {
