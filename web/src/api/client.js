@@ -1,5 +1,5 @@
 // API client for the dashboard routes in docs/contracts.md §3.10–3.12.
-import { getToken } from "./auth.js";
+import { getToken, signOut } from "./auth.js";
 import farmsMock from "../mocks/farms.json";
 import runsMock from "../mocks/runs.json";
 import backtestMock from "../mocks/backtest.json";
@@ -14,6 +14,10 @@ async function apiGet(path) {
 
   const res = await fetch(`${BASE_URL}${path}`, { headers });
   const body = await res.json().catch(() => null);
+  if (res.status === 401) {
+    signOut();   // token rejected by the JWT authorizer: back to the sign-in page
+    throw new Error("Signed out: please sign in again.");
+  }
   if (!res.ok) {
     // Error format: {"error": "...", "fallback": true|false}
     throw new Error(body?.error || `HTTP ${res.status}`);
