@@ -1,112 +1,1658 @@
 {
-  "district": "Agra (mock data)",
-  "period": {
-    "from": "2026-01-01",
-    "to": "2026-01-05"
+ "district": "Agra (mock data, simulated weather)",
+ "period": {
+  "from": "2025-12-01",
+  "to": "2026-02-28"
+ },
+ "truth_source": "MOCK: simulated weather, not real data. Open-Meteo Historical Weather API (ERA5): minimum temperature_2m 18:00-08:00 IST <= 2 C (reanalysis proxy, not field observations)",
+ "truth_label": "reanalysis proxy, not field observations",
+ "prediction_source": "Open-Meteo Historical Forecast API, hourly temperature_2m, soil_temperature_0cm, cloud_cover, wind_speed_10m, dew_point_2m; rule score with offset 0; WARN = predicted frost",
+ "crops": {
+  "potato": 1.0,
+  "wheat": 0.3
+ },
+ "nights": 90,
+ "caught": {
+  "potato": 23,
+  "wheat": 0
+ },
+ "missed": {
+  "potato": 10,
+  "wheat": 33
+ },
+ "false_alarms": {
+  "potato": 2,
+  "wheat": 0
+ },
+ "quiet_ok": {
+  "potato": 55,
+  "wheat": 57
+ },
+ "skipped_nights": [],
+ "per_night": [
+  {
+   "night_date": "2025-12-01",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 7.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   },
-  "truth_source": "Open-Meteo Historical Weather API (ERA5): minimum temperature_2m 18:00-08:00 IST <= 2 C (reanalysis proxy, not field observations)",
-  "truth_label": "reanalysis proxy, not field observations",
-  "prediction_source": "Open-Meteo Historical Forecast API, hourly temperature_2m, soil_temperature_0cm, cloud_cover, wind_speed_10m, dew_point_2m; rule score with offset 0; WARN = predicted frost",
-  "crops": {
-    "potato": 1.0,
-    "wheat": 0.3
+  {
+   "night_date": "2025-12-01",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 7.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   },
-  "nights": 4,
-  "caught": {
-    "potato": 1,
-    "wheat": 0
+  {
+   "night_date": "2025-12-02",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 4.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   },
-  "missed": {
-    "potato": 1,
-    "wheat": 2
+  {
+   "night_date": "2025-12-02",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 4.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   },
-  "false_alarms": {
-    "potato": 1,
-    "wheat": 0
+  {
+   "night_date": "2025-12-03",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 4.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   },
-  "quiet_ok": {
-    "potato": 1,
-    "wheat": 2
+  {
+   "night_date": "2025-12-03",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 4.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   },
-  "skipped_nights": [
-    "2026-01-04"
-  ],
-  "per_night": [
-    {
-      "night_date": "2026-01-01",
-      "crop": "potato",
-      "score": 10.0,
-      "risk": "WARN",
-      "era5_min_c": 1.0,
-      "proxy_frost": true,
-      "outcome": "caught"
-    },
-    {
-      "night_date": "2026-01-01",
-      "crop": "wheat",
-      "score": 3.0,
-      "risk": "NONE",
-      "era5_min_c": 1.0,
-      "proxy_frost": true,
-      "outcome": "missed"
-    },
-    {
-      "night_date": "2026-01-02",
-      "crop": "potato",
-      "score": 10.0,
-      "risk": "WARN",
-      "era5_min_c": 4.0,
-      "proxy_frost": false,
-      "outcome": "false_alarms"
-    },
-    {
-      "night_date": "2026-01-02",
-      "crop": "wheat",
-      "score": 3.0,
-      "risk": "NONE",
-      "era5_min_c": 4.0,
-      "proxy_frost": false,
-      "outcome": "quiet_ok"
-    },
-    {
-      "night_date": "2026-01-03",
-      "crop": "potato",
-      "score": 0.0,
-      "risk": "NONE",
-      "era5_min_c": 2.0,
-      "proxy_frost": true,
-      "outcome": "missed"
-    },
-    {
-      "night_date": "2026-01-03",
-      "crop": "wheat",
-      "score": 0.0,
-      "risk": "NONE",
-      "era5_min_c": 2.0,
-      "proxy_frost": true,
-      "outcome": "missed"
-    },
-    {
-      "night_date": "2026-01-05",
-      "crop": "potato",
-      "score": 0.0,
-      "risk": "NONE",
-      "era5_min_c": 8.0,
-      "proxy_frost": false,
-      "outcome": "quiet_ok"
-    },
-    {
-      "night_date": "2026-01-05",
-      "crop": "wheat",
-      "score": 0.0,
-      "risk": "NONE",
-      "era5_min_c": 8.0,
-      "proxy_frost": false,
-      "outcome": "quiet_ok"
-    }
-  ],
-  "location": {
-    "lat": 27.1523,
-    "lon": 77.8647
+  {
+   "night_date": "2025-12-04",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 5.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-04",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 5.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-05",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 2.0,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-05",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 2.0,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-06",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 10.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-06",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 10.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-07",
+   "crop": "potato",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 4.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-07",
+   "crop": "wheat",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 4.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-08",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.6,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-08",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.6,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-09",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 2.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-09",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 2.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-10",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": -0.4,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-10",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": -0.4,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-11",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-11",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-12",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 1.7,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-12",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 1.7,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-13",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 6.3,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-13",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 6.3,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-14",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": -0.3,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-14",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": -0.3,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-15",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": -0.2,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-15",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": -0.2,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-16",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-16",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-17",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 4.9,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-17",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 4.9,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-18",
+   "crop": "potato",
+   "score": 10.0,
+   "risk": "WARN",
+   "era5_min_c": -0.6,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-18",
+   "crop": "wheat",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": -0.6,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-19",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 6.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-19",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 6.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-20",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 0.1,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-20",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 0.1,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-21",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-21",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 2.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-22",
+   "crop": "potato",
+   "score": 10.0,
+   "risk": "WARN",
+   "era5_min_c": -2.4,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-22",
+   "crop": "wheat",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": -2.4,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-23",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": -1.0,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-23",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": -1.0,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-24",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 0.6,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-24",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 0.6,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-25",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 2.0,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-25",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 2.0,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2025-12-26",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.6,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-26",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.6,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-27",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 4.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-27",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 4.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-28",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-28",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-29",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 3.0,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-29",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 3.0,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-30",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-30",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 2.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2025-12-31",
+   "crop": "potato",
+   "score": 8.0,
+   "risk": "WARN",
+   "era5_min_c": 0.3,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2025-12-31",
+   "crop": "wheat",
+   "score": 2.4,
+   "risk": "NONE",
+   "era5_min_c": 0.3,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-01",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 4.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-01",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 4.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-02",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-02",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 3.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-03",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 1.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-03",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 1.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-04",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 1.6,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-04",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 1.6,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-05",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "false_alarms"
+  },
+  {
+   "night_date": "2026-01-05",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-06",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-06",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-07",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 4.0,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-07",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 4.0,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-08",
+   "crop": "potato",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-08",
+   "crop": "wheat",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-09",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-09",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 2.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-10",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-10",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 2.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-11",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 1.4,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-11",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 1.4,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-12",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 6.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-12",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 6.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-13",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 1.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-13",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 1.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-14",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 0.5,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-14",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 0.5,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-15",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 1.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-15",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 1.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-16",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 0.9,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-16",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 0.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-17",
+   "crop": "potato",
+   "score": 10.0,
+   "risk": "WARN",
+   "era5_min_c": -1.3,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-17",
+   "crop": "wheat",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": -1.3,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-18",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 0.6,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-18",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 0.6,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-19",
+   "crop": "potato",
+   "score": 8.0,
+   "risk": "WARN",
+   "era5_min_c": 0.5,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-19",
+   "crop": "wheat",
+   "score": 2.4,
+   "risk": "NONE",
+   "era5_min_c": 0.5,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-20",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "false_alarms"
+  },
+  {
+   "night_date": "2026-01-20",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-21",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-21",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 2.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-22",
+   "crop": "potato",
+   "score": 10.0,
+   "risk": "WARN",
+   "era5_min_c": -0.4,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-22",
+   "crop": "wheat",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": -0.4,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-23",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-23",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-24",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-24",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 2.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-25",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 2.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-25",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 2.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-26",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 4.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-26",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 4.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-27",
+   "crop": "potato",
+   "score": 10.0,
+   "risk": "WARN",
+   "era5_min_c": 0.7,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-27",
+   "crop": "wheat",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 0.7,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-28",
+   "crop": "potato",
+   "score": 8.0,
+   "risk": "WARN",
+   "era5_min_c": -0.5,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-01-28",
+   "crop": "wheat",
+   "score": 2.4,
+   "risk": "NONE",
+   "era5_min_c": -0.5,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-01-29",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-29",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 2.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-30",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-30",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-31",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 3.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-01-31",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 3.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-01",
+   "crop": "potato",
+   "score": 7.0,
+   "risk": "WARN",
+   "era5_min_c": 1.1,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-02-01",
+   "crop": "wheat",
+   "score": 2.1,
+   "risk": "NONE",
+   "era5_min_c": 1.1,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-02",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 6.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-02",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 6.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-03",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-03",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 2.4,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-04",
+   "crop": "potato",
+   "score": 8.0,
+   "risk": "WARN",
+   "era5_min_c": -1.1,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-02-04",
+   "crop": "wheat",
+   "score": 2.4,
+   "risk": "NONE",
+   "era5_min_c": -1.1,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-05",
+   "crop": "potato",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-05",
+   "crop": "wheat",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-06",
+   "crop": "potato",
+   "score": 10.0,
+   "risk": "WARN",
+   "era5_min_c": 0.2,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-02-06",
+   "crop": "wheat",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 0.2,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-07",
+   "crop": "potato",
+   "score": 8.0,
+   "risk": "WARN",
+   "era5_min_c": -2.3,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-02-07",
+   "crop": "wheat",
+   "score": 2.4,
+   "risk": "NONE",
+   "era5_min_c": -2.3,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-08",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 5.0,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-08",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 5.0,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-09",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 6.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-09",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 6.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-10",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-10",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-11",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 7.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-11",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 7.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-12",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 5.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-12",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 5.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-13",
+   "crop": "potato",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-13",
+   "crop": "wheat",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-14",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": -0.1,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-14",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": -0.1,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-15",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 4.3,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-15",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 4.3,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-16",
+   "crop": "potato",
+   "score": 9.0,
+   "risk": "WARN",
+   "era5_min_c": 0.2,
+   "proxy_frost": true,
+   "outcome": "caught"
+  },
+  {
+   "night_date": "2026-02-16",
+   "crop": "wheat",
+   "score": 2.7,
+   "risk": "NONE",
+   "era5_min_c": 0.2,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-17",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 6.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-17",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 6.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-18",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-18",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-19",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 5.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-19",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 5.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-20",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 3.6,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-20",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 3.6,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-21",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 7.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-21",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 7.5,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-22",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 9.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-22",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 9.1,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-23",
+   "crop": "potato",
+   "score": 4.0,
+   "risk": "WATCH",
+   "era5_min_c": 0.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-23",
+   "crop": "wheat",
+   "score": 1.2,
+   "risk": "NONE",
+   "era5_min_c": 0.9,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-24",
+   "crop": "potato",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-24",
+   "crop": "wheat",
+   "score": 0.0,
+   "risk": "NONE",
+   "era5_min_c": 3.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-25",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 2.0,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-25",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 2.0,
+   "proxy_frost": true,
+   "outcome": "missed"
+  },
+  {
+   "night_date": "2026-02-26",
+   "crop": "potato",
+   "score": 5.0,
+   "risk": "WATCH",
+   "era5_min_c": 4.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-26",
+   "crop": "wheat",
+   "score": 1.5,
+   "risk": "NONE",
+   "era5_min_c": 4.7,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-27",
+   "crop": "potato",
+   "score": 2.0,
+   "risk": "NONE",
+   "era5_min_c": 3.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-27",
+   "crop": "wheat",
+   "score": 0.6,
+   "risk": "NONE",
+   "era5_min_c": 3.2,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-28",
+   "crop": "potato",
+   "score": 3.0,
+   "risk": "NONE",
+   "era5_min_c": 5.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
+  },
+  {
+   "night_date": "2026-02-28",
+   "crop": "wheat",
+   "score": 0.9,
+   "risk": "NONE",
+   "era5_min_c": 5.8,
+   "proxy_frost": false,
+   "outcome": "quiet_ok"
   }
+ ],
+ "location": {
+  "lat": 27.1523,
+  "lon": 77.8647
+ }
 }
