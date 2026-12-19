@@ -3,7 +3,7 @@
     "farm_id": "F-AGR-001",
     "runs": [
       {
-        "night_date": "DEMO_DATE",
+        "night_date": "2026-01-11",
         "forecast_summary": {
           "min_temp_c": 1.8,
           "min_soil_temp_c": 0.4,
@@ -28,7 +28,7 @@
         "llm_reasoning": "Clear, calm night with air near 2C and soil near 0C; potato is fully sensitive. Rules already give WARN; no reason to raise further.",
         "message_hi": null,
         "sent": true,
-        "sent_at": "DEMO_DATET16:31:00+05:30",
+        "sent_at": "2026-01-11T16:31:00+05:30",
         "audio_key": null,
         "feedback": {
           "frost_observed": true,
@@ -40,7 +40,7 @@
         "audio_url": null
       },
       {
-        "night_date": "DEMO_DATE-1",
+        "night_date": "2026-01-10",
         "forecast_summary": {
           "min_temp_c": 3.6,
           "min_soil_temp_c": 2.4,
@@ -77,7 +77,7 @@
     "farm_id": "F-HIS-002",
     "runs": [
       {
-        "night_date": "DEMO_DATE",
+        "night_date": "2026-01-11",
         "forecast_summary": {
           "min_temp_c": 3.1,
           "min_soil_temp_c": 0.9,
@@ -115,7 +115,7 @@
     "farm_id": "F-BAT-003",
     "runs": [
       {
-        "night_date": "DEMO_DATE",
+        "night_date": "2026-01-11",
         "forecast_summary": {
           "min_temp_c": 1.9,
           "min_soil_temp_c": 0.8,
@@ -150,7 +150,7 @@
     "farm_id": "F-MZF-004",
     "runs": [
       {
-        "night_date": "DEMO_DATE",
+        "night_date": "2026-01-11",
         "forecast_summary": {
           "min_temp_c": 3.8,
           "min_soil_temp_c": 2.5,
@@ -186,7 +186,7 @@
     "farm_id": "F-JAI-005",
     "runs": [
       {
-        "night_date": "DEMO_DATE",
+        "night_date": "2026-01-11",
         "forecast_summary": {
           "min_temp_c": 2.7,
           "min_soil_temp_c": 1.6,
@@ -210,7 +210,7 @@
         "llm_reasoning": "Chickpea is flowering (1.0). Score 7 is WARN.",
         "message_hi": null,
         "sent": true,
-        "sent_at": "DEMO_DATET16:31:00+05:30",
+        "sent_at": "2026-01-11T16:31:00+05:30",
         "audio_key": null,
         "feedback": null,
         "crop_stage": "flowering",

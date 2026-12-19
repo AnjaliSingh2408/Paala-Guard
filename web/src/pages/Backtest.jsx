@@ -4,6 +4,7 @@ import {
 } from "recharts";
 import { getBacktest } from "../api/client.js";
 import RiskBadge from "../components/RiskBadge.jsx";
+import { ErrorBox, Loading } from "../components/Status.jsx";
 
 // GET /backtest (docs/contracts.md §3.12). The truth is ERA5 reanalysis, NOT field observations:
 // the page always says so next to the numbers.
@@ -40,18 +41,20 @@ export default function Backtest() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [crop, setCrop] = useState(null);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    setError(null); setData(null);
     getBacktest().then((d) => { setData(d); setCrop(Object.keys(d?.crops || {})[0] || null); })
       .catch((e) => setError(e.message));
-  }, []);
+  }, [attempt]);
 
   const rows = useMemo(() => (data?.per_night || []).filter((r) => r.crop === crop)
     .sort((a, b) => a.night_date.localeCompare(b.night_date))
     .map((r) => ({ ...r, frostScore: r.proxy_frost ? r.score : null })), [data, crop]);
 
-  if (error) return <section><h1>Backtest</h1><p className="error">Could not load backtest: {error}</p></section>;
-  if (!data) return <section><h1>Backtest</h1><p>Loading…</p></section>;
+  if (error) return <section><h1>Backtest</h1><ErrorBox title="Could not load the backtest" error={error} onRetry={() => setAttempt((a) => a + 1)} /></section>;
+  if (!data) return <section><h1>Backtest</h1><Loading text="Loading backtest…" /></section>;
   if (!data.per_night) {
     return (
       <section>

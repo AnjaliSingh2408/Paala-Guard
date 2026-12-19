@@ -5,13 +5,14 @@ import RiskBadge from "../components/RiskBadge.jsx";
 import { DEFAULT_NIGHT } from "../lib/dates.js";
 import { explainRules } from "../lib/rules.js";
 import { advice } from "../lib/strings.js";
+import { ErrorBox, Loading } from "../components/Status.jsx";
 
 const yesNo = (v) => (v === true ? "Yes" : v === false ? "No" : "–");
 const RULES_ONLY = "rules only";
 
 function WhyPanel({ run, farm }) {
-  const rules = explainRules(run.forecast_summary);
-  const sumPoints = rules.reduce((s, r) => s + r.points, 0);
+  const rules = explainRules(run.forecast_summary, run.rule_reasons || [], run.rule_points);
+  const sumPoints = run.rule_points ?? rules.reduce((s, r) => s + (r.points || 0), 0);
   const llmUsed = run.llm_reasoning && !run.llm_reasoning.startsWith(RULES_ONLY);
   return (
     <article className="card why">
@@ -61,7 +62,7 @@ function WhyPanel({ run, farm }) {
             <tbody>
               {rules.map((r) => (
                 <tr key={r.rule} className={r.points ? "hit" : ""}>
-                  <td>{r.rule}</td><td>{r.value}</td><td>{r.test}</td><td className="pts">{r.points ? `+${r.points}` : "0"}</td>
+                  <td>{r.rule}</td><td>{r.value}</td><td>{r.test}</td><td className="pts">{r.points == null ? "?" : r.points ? `+${r.points}` : "0"}</td>
                 </tr>
               ))}
               <tr className="total"><td colSpan={3}>Total</td><td className="pts">{sumPoints}</td></tr>
@@ -114,11 +115,14 @@ export default function FarmDetail() {
   const [selected, setSelected] = useState(null);
   const [error, setError] = useState(null);
 
+  const [farmError, setFarmError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
-    setError(null);
+    setError(null); setFarmError(null); setRuns(null);
     getFarmRuns(id).then((r) => setRuns(r.runs)).catch((e) => setError(e.message));
-    getFarms(date).then((d) => setFarm(d.farms.find((f) => f.farm_id === id) || null)).catch(() => {});
-  }, [id, date]);
+    getFarms(date).then((d) => setFarm(d.farms.find((f) => f.farm_id === id) || null)).catch((e) => setFarmError(e.message));
+  }, [id, date, attempt]);
 
   const run = useMemo(() => {
     if (!runs?.length) return null;
@@ -129,8 +133,9 @@ export default function FarmDetail() {
     <section>
       <p><Link to={`/?date=${date}`}>← All farms</Link></p>
       <h1>{farm?.name || id} <span className="farm-meta">{farm ? `${farm.district} · ${farm.crop}` : ""}</span></h1>
-      {error && <p className="error">Could not load runs: {error}</p>}
-      {!runs && !error && <p>Loading…</p>}
+      <ErrorBox title="Could not load this farm's runs" error={error} onRetry={() => setAttempt((a) => a + 1)} />
+      <ErrorBox title="Could not load the farm details" error={farmError} onRetry={() => setAttempt((a) => a + 1)} />
+      {!runs && !error && <Loading text="Loading runs…" />}
       {runs && runs.length === 0 && <p>No runs yet for this farm.</p>}
       {run && <WhyPanel run={run} farm={farm} />}
 
