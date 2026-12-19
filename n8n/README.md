@@ -122,7 +122,17 @@ WF2 Webhook (POST /webhook/wf2-evening, Header Auth X-N8N-Secret, answers at onc
   - n8n's Telegram node has no *Send Voice* operation.
   - Calling the Bot API from an HTTP Request node would put the bot token in the workflow.
   - So with `chat_id`, `/voice/speak` sends the voice note itself, first by presigned URL and, if Telegram can't fetch that, by uploading the file. It returns `sent: true|false`.
-  - The text message is always sent afterwards, so if the voice fails the farmer still gets the text.
+  - The text message is always sent afterwards. It carries the ack/more buttons, so it can never be dropped.
+- **What the farmer gets, by `/voice/speak`'s answer** (checked in the workflow JSON; the outcome note in the Summary says which):
+
+  | `/voice/speak` answer | Voice note | Text + buttons | Summary note |
+  |---|---|---|---|
+  | `sent: true` | yes | yes | `voice + text` |
+  | `fallback: true` (Polly, ffmpeg or S3 failed) | no | yes, **text only** | `text only (voice fallback: <reason>)` |
+  | `sent: false` (Telegram refused the voice) | no | yes | `text only (voice not delivered)` |
+  | HTTP error or timeout (the node continues on error) | no | yes | `text only (voice not delivered)` |
+
+  So `fallback: true` always ends as a text-only warning, and no answer from `/voice/speak` can stop the text.
 - **Buttons:**
   - The labels come from the agent (`message.buttons[i].text_hi`, taken from `strings_hi.json`).
   - The callback data is `ack|<farm_id>|<night_date>` and `more|<farm_id>|<night_date>`, at most 30 bytes.
