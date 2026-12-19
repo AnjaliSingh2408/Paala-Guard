@@ -186,3 +186,11 @@ def test_signup_resume_after_interrupt_on_a_new_graph_instance(store):
     ("25 December", None), ("25 March", None), ("kal", None), ("31 November", None)])
 def test_rule_date_parser(text, expected):
     assert signup.parse_date_rules(text, date(2026, 12, 19)) == expected
+
+
+def test_signup_replies_are_answered_in_quiet_hours(client, store, fresh_threads_and_daytime):
+    from conftest import DAYTIME
+    fresh_threads_and_daytime["now"] = DAYTIME.replace(hour=23, minute=30)   # quiet hours
+    r = say(client, "namaste")
+    assert r["message"]["text_hi"].endswith(strings.get("onb_ask_location"))
+    assert "held" not in r
