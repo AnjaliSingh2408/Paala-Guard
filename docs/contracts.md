@@ -3,6 +3,8 @@
 Single source of truth for P1 (agent), P2 (AWS backend) and P3 (frontend + n8n).
 **This file changes only by pull request.** Items marked **(proposed)** were not in the original brief; confirm or change them in review.
 
+**Changelog (backtest PR):** `/backtest` file shape (§3.12): one file per district, per-crop counts `caught`/`missed`/`false_alarms`/`quiet_ok`, ERA5 truth labelled as a reanalysis proxy.
+
 **Changelog (demo control PR):** `/simulate/evening` and `/simulate/reply` built (§3.13–3.14); WF2 accepts an optional `farm_ids` list; `scripts/reset_demo.py` resets the demo nights.
 
 **Changelog (morning + sign-up PR):**
@@ -182,7 +184,7 @@ n8n builds `callback_data = <action>|<farm_id>|<night_date>` (§5) and uses `tex
 | GET | `/internal/runs?night_date=` | P2 | X-Internal-Key | Sync |
 | GET | `/farms?date=` | P2 | Cognito JWT | Sync |
 | GET | `/farms/{id}/runs` | P2 | Cognito JWT | Sync |
-| GET | `/backtest` | P2 | Cognito JWT | Sync |
+| GET | `/backtest` | P2 | Cognito JWT | Sync (newest `backtest/*.json`) |
 | POST | `/simulate/evening?date=` | P2 | Cognito JWT | Async (202): starts WF2 |
 | POST | `/simulate/reply` | P2 | Cognito JWT | Sync (calls `/agent/resume`, ≤ 25 s) |
 
@@ -363,18 +365,35 @@ Response `200` (newest first; never includes `chat_id`):
 ```
 Each run also has `audio_url` (presigned, 1 h; `null` if there is no voice note or it expired). `feedback` is `null` if there is no Feedback item. At most 30 runs.
 
-### 3.12 GET /backtest **(proposed shape)**
+### 3.12 GET /backtest
+
+Returns the newest `s3://<AudioBucket>/backtest/*.json` as is, or `{}` if there is none. The files are written by `scripts/run_backtest.py` (logic in `agent/paalaguard/backtest.py`, P1), one per district: `backtest/<district>.json`.
+
+**Truth is a reanalysis proxy, not field observations.** "Frost" here means ERA5 (Open-Meteo Historical Weather API) minimum `temperature_2m` from 18:00 to 08:00 IST ≤ 2 °C. ERA5 is a ~25–30 km grid of air temperature at 2 m. Ground frost can form above that, and a field can differ from its grid cell. Every screen and file that shows these numbers says so.
+
+**Prediction:** the Historical Forecast API (same hourly fields as the agent) → rule score with offset 0, for potato (sensitivity 1.0) and wheat (0.3). Predicted frost = **WARN**; WATCH counts as not warned. The Historical Forecast API is stitched from the first hours of past model runs, so it is closer to what happened than a real 16:30 forecast would be.
 
 Response `200`:
 ```json
-{"from": "YYYY-MM-DD", "to": "YYYY-MM-DD",
- "results": [
-  {"farm_id": "F-AGR-001", "night_date": "YYYY-MM-DD", "risk": "WARN",
-   "rule_score": 10, "observed_min_temp_c": 1.2, "frost": true}
- ],
- "summary": {"tp": 0, "fp": 0, "fn": 0, "tn": 0}}
+{"district": "Agra", "period": {"from": "2025-12-01", "to": "2026-02-28"},
+ "truth_source": "Open-Meteo Historical Weather API (ERA5): minimum temperature_2m 18:00-08:00 IST <= 2 C (reanalysis proxy, not field observations)",
+ "truth_label": "reanalysis proxy, not field observations",
+ "prediction_source": "Open-Meteo Historical Forecast API, ...; rule score with offset 0; WARN = predicted frost",
+ "crops": {"potato": 1.0, "wheat": 0.3},
+ "location": {"lat": 27.1523, "lon": 77.8647},
+ "nights": 90,
+ "caught": {"potato": 4, "wheat": 0},
+ "missed": {"potato": 2, "wheat": 6},
+ "false_alarms": {"potato": 3, "wheat": 0},
+ "quiet_ok": {"potato": 81, "wheat": 84},
+ "skipped_nights": [],
+ "per_night": [{"night_date": "2026-01-11", "crop": "potato", "score": 8.0, "risk": "WARN",
+                "era5_min_c": 1.6, "proxy_frost": true, "outcome": "caught"}]}
 ```
-The API returns the newest `s3://<AudioBucket>/backtest/*.json` as is, or `{}` if there is none. P1 writes that file and defines how `frost` is judged from Historical Weather data.
+- `caught` = WARN and proxy frost; `missed` = not WARN and proxy frost; `false_alarms` = WARN and no proxy frost; `quiet_ok` = neither. The counts are per crop.
+- `nights` counts nights with data in both sources. Nights missing either are in `skipped_nights`.
+- With offset 0, wheat scores at most 10 × 0.3 = 3.0, so it is never WARN, and every proxy frost night is `missed` for wheat. That is by design: wheat tolerates light frost.
+- The numbers in the example are made up.
 
 ### 3.13 POST /simulate/evening?date=YYYY-MM-DD
 

@@ -11,6 +11,7 @@ agent/
     graphs/signup.py    sign-up: location -> crop -> sowing date (confirmed) -> irrigation
     learning.py     farm offset rules (contracts §4.1)
     quiet.py        quiet hours 21:00-07:00 IST (agent-started messages only)
+    backtest.py     rules vs ERA5 for one district (reanalysis proxy, not field observations); run: scripts/run_backtest.py
     auth.py         X-Internal-Key check (Secrets Manager paalaguard/internal, cached)
     rules.py        rule score and risk band
     crops.py        crop stage + sensitivity
