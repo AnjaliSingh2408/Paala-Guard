@@ -1,4 +1,5 @@
 {
+  "id": "PaalaGuardWF1Inb",
   "name": "WF1 Inbound",
   "nodes": [
     {
@@ -862,13 +863,15 @@
     {
       "id": "840845e1-2288-4811-bbba-c97ce2ba4132",
       "name": "Agent call failed",
-      "type": "n8n-nodes-base.noOp",
+      "type": "n8n-nodes-base.stopAndError",
       "typeVersion": 1,
       "position": [
         2640,
         640
       ],
-      "parameters": {}
+      "parameters": {
+        "errorMessage": "={{ 'WF1: an agent call failed, so the farmer got no reply. ' + ($json.error?.message || $json.error?.description || $json.message || '') }}"
+      }
     },
     {
       "id": "d07736e3-9f46-4e06-b677-2c3404a53380",
@@ -882,7 +885,7 @@
       "parameters": {
         "width": 860,
         "height": 260,
-        "content": "## WF1 Inbound\nCalled by the telegram-worker Lambda with one Telegram Update (header X-N8N-Secret).\n- **Button tap**: answerCallbackQuery first, then /agent/resume with the callback_data as reply (ack/more -> flow evening, frost_*/acted_* -> flow morning).\n- **Voice**: /voice/listen, then poll every 5 s up to 8 times; the text (or \"\" if not understood) goes to the agent.\n- **Text**: known chat -> /agent/resume (morning, yesterday); unknown chat -> /agent/onboard.\n- The agent's message is sent as is; its buttons give callback_data = action|farm_id|night_date.\nEdit **Config** and the two **Known chat?** nodes after import. n8n never decides; no AI Agent node."
+        "content": "## WF1 Inbound\nCalled by the telegram-worker Lambda with one Telegram Update (header X-N8N-Secret).\n- **Button tap**: answerCallbackQuery first, then /agent/resume with the callback_data as reply (ack/more -> flow evening, frost_*/acted_* -> flow morning).\n- **Voice**: /voice/listen, then poll every 5 s up to 8 times; the text (or \"\" if not understood) goes to the agent.\n- **Text**: known chat -> /agent/resume (morning, yesterday); unknown chat -> /agent/onboard.\n- The agent's message is sent as is; its buttons give callback_data = action|farm_id|night_date.\nEdit **Config** and the two **Known chat?** nodes after import. n8n never decides; no AI Agent node.\nErrors: Settings → Error workflow = **WF4 Error alerts**. A failed agent call stops the run at **Agent call failed**, so WF4 alerts."
       }
     }
   ],
@@ -1282,7 +1285,8 @@
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "PaalaGuardWF4Err"
   },
   "pinData": {},
   "meta": {

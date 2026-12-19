@@ -13,6 +13,7 @@ services:
       N8N_PORT: 5678
       N8N_PROTOCOL: https
       WEBHOOK_URL: https://${N8N_DOMAIN}/
+      N8N_EDITOR_BASE_URL: https://${N8N_DOMAIN}/   # execution links in WF4 alerts (no :5678)
       N8N_PROXY_HOPS: 1                         # trust X-Forwarded-* from Caddy only
       N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY} # encrypts saved credentials; back it up
       GENERIC_TIMEZONE: Asia/Kolkata

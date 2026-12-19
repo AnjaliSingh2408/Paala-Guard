@@ -1,4 +1,5 @@
 {
+  "id": "PaalaGuardWF2Eve",
   "name": "WF2 Evening run",
   "nodes": [
     {
@@ -457,7 +458,7 @@
       "parameters": {
         "width": 760,
         "height": 240,
-        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\", \"farm_ids\": [...]}, default today in Asia/Kolkata and all farms (/simulate/evening sends the same body).\n1. Edit **Config** (API base URL) and **Seed farms** (test chat ids) after import. In F8, replace Seed farms with the disabled HTTP node.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node."
+        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\", \"farm_ids\": [...]}, default today in Asia/Kolkata and all farms (/simulate/evening sends the same body).\n1. Edit **Config** (API base URL) and **Seed farms** (test chat ids) after import. In F8, replace Seed farms with the disabled HTTP node.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node.\nErrors: Settings → Error workflow = **WF4 Error alerts**. Farms that failed make the run fail after the Summary, so WF4 alerts once per run."
       }
     },
     {
@@ -471,6 +472,51 @@
       "position": [
         770,
         460
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "c47c9cd3-e9ff-4848-848e-02b030e313db",
+              "leftValue": "={{ $json.failed }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9a878685-5e1e-44ee-adac-162aea1ce31d",
+      "name": "Any farm failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "={{ 'WF2 evening ' + $json.night_date + ': ' + $json.failed + ' of ' + ($json.warned + $json.watch + $json.none + $json.failed) + ' farm(s) failed: ' + $json.details.filter(d => d.outcome === 'failed').map(d => d.farm_id + (d.note ? ' (' + d.note + ')' : '')).join('; ') }}"
+      },
+      "id": "d1cd9f9d-3a9b-480c-bb57-f5283dcfb375",
+      "name": "Fail run so WF4 alerts",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1540,
+        -40
       ]
     }
   ],
@@ -656,12 +702,36 @@
           }
         ]
       ]
+    },
+    "Summary": {
+      "main": [
+        [
+          {
+            "node": "Any farm failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any farm failed?": {
+      "main": [
+        [
+          {
+            "node": "Fail run so WF4 alerts",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
     }
   },
   "active": false,
   "settings": {
     "executionOrder": "v1",
-    "timezone": "Asia/Kolkata"
+    "timezone": "Asia/Kolkata",
+    "errorWorkflow": "PaalaGuardWF4Err"
   },
   "pinData": {},
   "meta": {
