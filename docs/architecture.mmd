@@ -1,0 +1,98 @@
+%% Paala Guard architecture. Source of truth: infra/template.yaml, n8n/workflows/, docs/contracts.md.
+%% Export to PNG (repo root, Node.js installed):
+%%   npx -y @mermaid-js/mermaid-cli -i docs/architecture.mmd -o docs/architecture.png -s 3 -b white
+flowchart TB
+  %% ---------- people and outside services ----------
+  farmer(["Farmer<br/>Telegram app"])
+  admin(["Admin<br/>browser + email"])
+  team(["Team<br/>Telegram group"])
+  tg["Telegram Bot API"]
+  meteo["Open-Meteo<br/>night forecast"]
+
+  subgraph LS["Amazon Lightsail"]
+    n8n["n8n (Docker, Caddy HTTPS)<br/>WF1 inbound · WF2 evening · WF3 morning · WF4 alerts<br/>moves messages, never decides"]
+  end
+
+  subgraph AWS["AWS us-east-1 · one SAM stack"]
+    apigw["API Gateway HTTP API<br/>X-Internal-Key: /agent /voice /internal<br/>Cognito JWT: /farms /backtest /simulate<br/>secret header: /telegram/webhook"]
+
+    subgraph IN["Telegram in"]
+      tgwh["Lambda telegram_webhook"] --> sqs[("SQS + DLQ")] --> consumer["Lambda sqs_consumer"]
+    end
+
+    subgraph SCHED["EventBridge Scheduler · Asia/Kolkata"]
+      eb["16:30 evening · 07:30 + 10:00 morning · 17:30 summary"]
+      trig["Lambda trigger_n8n"]
+      summary["Lambda admin_summary"]
+    end
+
+    subgraph AG["Agent"]
+      agentfn["Lambda (container)<br/>LangGraph: evening · morning · sign-up"]
+      bedrock["Bedrock<br/>Claude, Nova fallback<br/>may only raise risk"]
+      guardrails["Bedrock Guardrails<br/>Standard tier"]
+    end
+
+    subgraph VO["Voice"]
+      speak["Lambda voice_speak"] --> polly["Polly · Kajal, Hindi"]
+      listen["Lambda voice_listen"] --> transcribe["Transcribe · hi-IN"]
+    end
+
+    subgraph DB["Dashboard"]
+      amplify["Amplify Hosting<br/>React dashboard"]
+      cognito["Cognito<br/>admin-created users"]
+      dashapi["Lambda dashboard_api"]
+      simulate["Lambda simulate"]
+      internal["Lambda internal_api"]
+    end
+
+    subgraph DATA["Data and operations"]
+      ddb[("DynamoDB<br/>Farms · Runs (GSI by_night) · Feedback · Checkpoints · AudioCache")]
+      s3[("S3<br/>voice audio · backtest")]
+      secrets["Secrets Manager<br/>bot token · internal key<br/>(read by each Lambda by name)"]
+      cw["CloudWatch<br/>logs · 10 alarms"]
+      sns["SNS paalaguard-admin"]
+    end
+  end
+
+  %% Telegram in
+  farmer <--> tg
+  tg -- "webhook" --> apigw
+  apigw --> tgwh
+  consumer -- "WF1" --> n8n
+
+  %% schedules
+  eb --> trig -- "WF2 / WF3" --> n8n
+  eb --> summary
+
+  %% n8n calls the API
+  n8n -- "agent, voice, farm lists" --> apigw
+  apigw --> agentfn & speak & listen & internal
+  n8n -- "text + buttons" --> tg
+  speak -- "voice note" --> tg
+  n8n -- "WF4 alert" --> team
+
+  %% agent
+  agentfn --> meteo
+  agentfn --> bedrock
+  agentfn --> guardrails
+
+  %% dashboard
+  admin --> amplify
+  amplify -. "sign in" .-> cognito
+  amplify -- "JWT" --> apigw
+  apigw --> dashapi & simulate
+  simulate -- "async" --> trig
+
+  %% data
+  agentfn & internal & dashapi & summary --> ddb
+  speak & listen & dashapi --> s3
+  summary --> sns
+  cw -- "alarms" --> sns
+  sns -- "email" --> admin
+
+  classDef aws fill:#fff4e5,stroke:#c27c00,color:#102a43;
+  classDef ext fill:#eef1f5,stroke:#7b8794,color:#102a43;
+  classDef person fill:#e6f0ff,stroke:#0b5cad,color:#102a43;
+  class apigw,tgwh,sqs,consumer,eb,trig,summary,agentfn,bedrock,guardrails,speak,polly,listen,transcribe,amplify,cognito,dashapi,simulate,internal,ddb,s3,secrets,cw,sns aws;
+  class tg,meteo,n8n ext;
+  class farmer,admin,team person;

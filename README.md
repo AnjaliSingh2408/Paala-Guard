@@ -42,6 +42,10 @@ Paala Guard turns the local forecast into one short, crop-specific Hindi message
 
 ## Architecture
 
+![Paala Guard architecture](docs/architecture.png)
+
+Diagram source: `docs/architecture.mmd` (Mermaid). To re-export the PNG: `npx -y @mermaid-js/mermaid-cli -i docs/architecture.mmd -o docs/architecture.png -s 3 -b white`. Text summary:
+
 ```
 Telegram ──▶ API Gateway /telegram/webhook ──▶ Lambda ──▶ SQS ──▶ Lambda ──▶ n8n WF1 ──▶ /agent/* , /voice/*
 EventBridge Scheduler ──▶ trigger Lambda ──▶ n8n WF2 (16:30) / WF3 (07:30, 10:00)
@@ -276,8 +280,7 @@ Real results from `python scripts/run_backtest.py --district <district> --no-upl
 
 ## TODO before submission
 
-- Architecture diagram (`docs/architecture.mmd` or an image).
-- Demo video link.
+- Demo video link (script: `docs/VIDEO_SCRIPT.md`).
 - The deployed URLs (API and Amplify) and the stack's Bedrock model ids.
 - Plan decision and Guardrails status (see *Safety*).
 - Non-code contributions in `CONTRIBUTIONS.md`.
