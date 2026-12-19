@@ -67,7 +67,7 @@ every agent reply → Has reply? → Two buttons? → Telegram "Reply with butto
   - `frost_*`/`acted_*` are sent as flow `morning`.
 - **The agent decides the reply.** It returns `message.buttons[i] = {key, text_hi, action}`, and n8n builds `callback_data = <action>|<farm_id>|<night_date>`. So "Yes" after the frost question becomes `acted_yes|…`, without n8n knowing which question it was.
 - **Voice that can't be understood** (a failed job, `fallback:true`, empty text, or still running after 8 tries): n8n sends `reply: ""`. The agent answers with `voice_retry`, asking the farmer to tap the buttons.
-- **Known chats:** until F8, the two **Known chat?** Code nodes hold `test chat id → farm_id`. In F8, replace both with `GET /internal/farm-by-chat` (P2).
+- **Known chats:** the two **Known chat?** Code nodes hold `test chat id → farm_id`. They are optional now: `/agent/onboard` finds the farm by `chat_id` itself (contracts §3.3), so they can be left empty and all text goes there.
 - **Assumption for text and voice from known farms:** they're treated as an answer to the **morning** question about **yesterday**. Button taps carry their own farm and night, so they're always exact.
 - **If an agent call fails,** the farmer gets no reply. The run stops at **Agent call failed** (a *Stop and Error* node), so WF4 alerts the team.
 
