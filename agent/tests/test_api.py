@@ -135,3 +135,52 @@ def test_empty_reply_asks_to_tap_a_button(client, store):
     body = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "morning", "reply": ""}
     r = client.post("/agent/resume", json=body, headers=H).json()
     assert r["done"] is False and r["message"]["text_hi"] == strings.get("voice_retry")
+
+
+def _demo_file(monkeypatch, tmp_path, present=True):
+    from paalaguard import api
+    monkeypatch.setattr(api, "DEMO_FILES", [tmp_path / "demo.json"])
+    if present:
+        (tmp_path / "demo.json").write_text('{"demo_date": "2026-01-11", "why": "test"}')
+
+
+def test_morning_resolves_demo_date(client, store, monkeypatch, tmp_path):
+    _demo_file(monkeypatch, tmp_path)
+    r = client.post("/agent/morning", json={"farm_id": "F-HIS-002", "night_date": "DEMO_DATE"}, headers=H)
+    assert r.status_code == 200 and r.json()["night_date"] == "2026-01-11"
+
+
+def test_morning_demo_date_needs_demo_json(client, store, monkeypatch, tmp_path):
+    _demo_file(monkeypatch, tmp_path, present=False)
+    r = client.post("/agent/morning", json={"farm_id": "F-HIS-002", "night_date": "DEMO_DATE"}, headers=H)
+    assert r.status_code == 400 and "DEMO_DATE" in r.json()["error"]
+
+
+def test_morning_real_date_is_unchanged(client, store):
+    r = client.post("/agent/morning", json={"farm_id": "F-HIS-002", "night_date": NIGHT}, headers=H)
+    assert r.status_code == 200 and r.json()["night_date"] == NIGHT
+
+
+def test_resume_resolves_demo_date(client, store, monkeypatch, tmp_path):
+    _demo_file(monkeypatch, tmp_path)
+    body = {"farm_id": "F-HIS-002", "night_date": "DEMO_DATE", "flow": "morning", "reply": "frost_yes|F-HIS-002|DEMO_DATE"}
+    r = client.post("/agent/resume", json=body, headers=H)
+    assert r.status_code == 200 and r.json()["night_date"] == "2026-01-11"
+
+
+def test_resume_demo_date_needs_demo_json(client, store, monkeypatch, tmp_path):
+    _demo_file(monkeypatch, tmp_path, present=False)
+    body = {"farm_id": "F-HIS-002", "night_date": "DEMO_DATE", "flow": "morning", "reply": "frost_yes|F-HIS-002|DEMO_DATE"}
+    r = client.post("/agent/resume", json=body, headers=H)
+    assert r.status_code == 400 and "DEMO_DATE" in r.json()["error"]
+
+
+def test_resume_looks_up_the_run_on_the_resolved_demo_date(client, store, monkeypatch, tmp_path):
+    _demo_file(monkeypatch, tmp_path)
+    # Hisar was WARN on the demo night, so "frost_yes" is not a missed warning: no "learn earlier" text.
+    store.put_run({"farm_id": "F-HIS-002", "night_date": "2026-01-11", "risk": "WARN"})
+    body = {"farm_id": "F-HIS-002", "night_date": "DEMO_DATE", "flow": "morning", "reply": "frost_yes|F-HIS-002|DEMO_DATE"}
+    r = client.post("/agent/resume", json=body, headers=H).json()
+    assert r["night_date"] == "2026-01-11"
+    assert not r["message"]["text_hi"].startswith(strings.get("learn_earlier"))
+    assert strings.get("q_acted") in r["message"]["text_hi"]
