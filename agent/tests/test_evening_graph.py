@@ -21,6 +21,7 @@ def test_cold_night_on_potato_is_warn_and_logged(store, forecast, llm):
     row = store.get_run("F-AGR-001", NIGHT)
     assert row["risk"] == "WARN" and row["rule_points"] == 10 and row["forecast_summary"]["min_temp_c"] == 1.5
     assert row["morning_followup"] is True
+    assert row["crop_stage"] == "flowering" and row["sensitivity"] == 1.0 and row["offset"] == 0
 
 
 def test_llm_cannot_lower_risk(store, forecast, llm):
