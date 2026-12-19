@@ -93,3 +93,30 @@ def test_other_rule_boundaries(kwargs, points):
 )
 def test_band_boundaries(score, band):
     assert risk_band(score) == band
+
+
+ZERO = {"temp": 10, "soil": 10, "cloud": 50, "wind": 20, "dew_gap": 5}   # scores 0 points
+
+
+@pytest.mark.parametrize("change, points, reason", [
+    ({"temp": 1.0}, 3, "min 1C"),          # min temp <= 2 C: +3
+    ({"temp": 3.0}, 2, "min 3C"),          # min temp <= 4 C: +2
+    ({"soil": 0.0}, 2, "soil 0C"),         # min soil <= 1 C: +2
+    ({"cloud": 10}, 2, "clear sky"),       # average cloud < 20 %: +2
+    ({"wind": 3}, 2, "calm wind"),         # average wind < 7 km/h: +2
+    ({"dew_gap": 1.0}, 1, "small dew gap"),  # average temp - dew point <= 2 C: +1
+])
+def test_each_rule_point_alone(change, points, reason):
+    r = rule_risk_score(night(**(ZERO | change)), 1.0)
+    assert r["rule_points"] == points and r["rule_reasons"] == [reason]
+
+
+@pytest.mark.parametrize("score, band", [(3.9, "NONE"), (4, "WATCH"), (6, "WATCH"), (7, "WARN")])
+def test_bands_at_3_9_4_6_7(score, band):
+    assert risk_band(score) == band
+
+
+@pytest.mark.parametrize("sensitivity_value, offset, score", [(1.0, 1, 6.0), (0.7, 1, 4.5), (0.3, -1, 0.5)])
+def test_score_is_points_times_sensitivity_plus_offset(sensitivity_value, offset, score):
+    f = night(temp=3, soil=5, cloud=50, wind=3, dew_gap=1)              # 2 + 2 + 1 = 5 points
+    assert rule_risk_score(f, sensitivity_value, offset=offset)["score"] == score

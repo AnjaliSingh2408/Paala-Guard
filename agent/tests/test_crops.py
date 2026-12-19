@@ -28,3 +28,33 @@ def test_unknown_crop_and_bad_dates():
         sensitivity("rice", "vegetative")
     with pytest.raises(ValueError):
         crop_stage("potato", "2026-12-10", "2026-12-01")
+
+
+from paalaguard.crops import CROPS, STAGE_START_DAYS  # noqa: E402
+
+EXPECTED = {   # docs/contracts.md §4
+    "potato": (1.0, 1.0, 1.0), "tomato": (1.0, 1.0, 1.0), "peas": (1.0, 1.0, 1.0), "vegetables": (1.0, 1.0, 1.0),
+    "mustard": (0.7, 1.0, 1.0), "chickpea": (0.7, 1.0, 1.0), "wheat": (0.3, 0.3, 0.3),
+}
+
+
+@pytest.mark.parametrize("crop", sorted(EXPECTED))
+def test_sensitivity_for_every_crop_and_stage(crop):
+    assert [sensitivity(crop, s) for s in ("vegetative", "flowering", "pod")] == list(EXPECTED[crop])
+
+
+def test_every_signup_crop_has_a_sensitivity():
+    assert sorted(CROPS) == sorted(EXPECTED)
+
+
+@pytest.mark.parametrize("crop", sorted(STAGE_START_DAYS))
+def test_stage_changes_exactly_on_its_start_day(crop):
+    from datetime import date, timedelta
+    sown = date(2025, 10, 1)
+    for stage in ("flowering", "pod"):
+        start = STAGE_START_DAYS[crop][stage]
+        if start >= 999:
+            continue                                                  # potato has no pod stage
+        before = "vegetative" if stage == "flowering" else "flowering"
+        assert crop_stage(crop, sown, sown + timedelta(days=start - 1)) == before
+        assert crop_stage(crop, sown, sown + timedelta(days=start)) == stage
