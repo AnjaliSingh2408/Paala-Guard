@@ -1,52 +1,112 @@
 {
-  "from": "DEMO_DATE",
-  "to": "DEMO_DATE",
-  "results": [
+  "district": "Agra (mock data)",
+  "period": {
+    "from": "2026-01-01",
+    "to": "2026-01-05"
+  },
+  "truth_source": "Open-Meteo Historical Weather API (ERA5): minimum temperature_2m 18:00-08:00 IST <= 2 C (reanalysis proxy, not field observations)",
+  "truth_label": "reanalysis proxy, not field observations",
+  "prediction_source": "Open-Meteo Historical Forecast API, hourly temperature_2m, soil_temperature_0cm, cloud_cover, wind_speed_10m, dew_point_2m; rule score with offset 0; WARN = predicted frost",
+  "crops": {
+    "potato": 1.0,
+    "wheat": 0.3
+  },
+  "nights": 4,
+  "caught": {
+    "potato": 1,
+    "wheat": 0
+  },
+  "missed": {
+    "potato": 1,
+    "wheat": 2
+  },
+  "false_alarms": {
+    "potato": 1,
+    "wheat": 0
+  },
+  "quiet_ok": {
+    "potato": 1,
+    "wheat": 2
+  },
+  "skipped_nights": [
+    "2026-01-04"
+  ],
+  "per_night": [
     {
-      "farm_id": "F-AGR-001",
-      "night_date": "DEMO_DATE",
+      "night_date": "2026-01-01",
+      "crop": "potato",
+      "score": 10.0,
       "risk": "WARN",
-      "rule_score": 10.0,
-      "observed_min_temp_c": 0.6,
-      "frost": true
+      "era5_min_c": 1.0,
+      "proxy_frost": true,
+      "outcome": "caught"
     },
     {
-      "farm_id": "F-HIS-002",
-      "night_date": "DEMO_DATE",
-      "risk": "WATCH",
-      "rule_score": 5.6,
-      "observed_min_temp_c": 1.5,
-      "frost": true
-    },
-    {
-      "farm_id": "F-BAT-003",
-      "night_date": "DEMO_DATE",
+      "night_date": "2026-01-01",
+      "crop": "wheat",
+      "score": 3.0,
       "risk": "NONE",
-      "rule_score": 2.7,
-      "observed_min_temp_c": 0.9,
-      "frost": true
+      "era5_min_c": 1.0,
+      "proxy_frost": true,
+      "outcome": "missed"
     },
     {
-      "farm_id": "F-MZF-004",
-      "night_date": "DEMO_DATE",
-      "risk": "WATCH",
-      "rule_score": 5.0,
-      "observed_min_temp_c": 3.4,
-      "frost": false
-    },
-    {
-      "farm_id": "F-JAI-005",
-      "night_date": "DEMO_DATE",
+      "night_date": "2026-01-02",
+      "crop": "potato",
+      "score": 10.0,
       "risk": "WARN",
-      "rule_score": 7.0,
-      "observed_min_temp_c": 1.2,
-      "frost": true
+      "era5_min_c": 4.0,
+      "proxy_frost": false,
+      "outcome": "false_alarms"
+    },
+    {
+      "night_date": "2026-01-02",
+      "crop": "wheat",
+      "score": 3.0,
+      "risk": "NONE",
+      "era5_min_c": 4.0,
+      "proxy_frost": false,
+      "outcome": "quiet_ok"
+    },
+    {
+      "night_date": "2026-01-03",
+      "crop": "potato",
+      "score": 0.0,
+      "risk": "NONE",
+      "era5_min_c": 2.0,
+      "proxy_frost": true,
+      "outcome": "missed"
+    },
+    {
+      "night_date": "2026-01-03",
+      "crop": "wheat",
+      "score": 0.0,
+      "risk": "NONE",
+      "era5_min_c": 2.0,
+      "proxy_frost": true,
+      "outcome": "missed"
+    },
+    {
+      "night_date": "2026-01-05",
+      "crop": "potato",
+      "score": 0.0,
+      "risk": "NONE",
+      "era5_min_c": 8.0,
+      "proxy_frost": false,
+      "outcome": "quiet_ok"
+    },
+    {
+      "night_date": "2026-01-05",
+      "crop": "wheat",
+      "score": 0.0,
+      "risk": "NONE",
+      "era5_min_c": 8.0,
+      "proxy_frost": false,
+      "outcome": "quiet_ok"
     }
   ],
-  "summary": {
-    "tp": 2,
-    "fp": 0,
-    "fn": 2,
-    "tn": 1
+  "location": {
+    "lat": 27.1523,
+    "lon": 77.8647
   }
 }
