@@ -89,7 +89,7 @@ sam deploy --parameter-overrides \
   BedrockFallbackModelId=<Nova model id> \
   GuardrailId=<guardrail id or empty> GuardrailVersion=1
 cd ..
-python scripts/seed_tables.py        # Farms + AdviceLibrary (once)
+python scripts/seed_tables.py        # seed farms (once; existing farms are kept)
 ```
 - **Model ids:** use the ids you tested in `docs/aws-setup.md` §5.
   - **Paid plan:** inference profile ids (`us.…`) work.
