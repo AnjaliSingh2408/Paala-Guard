@@ -148,7 +148,7 @@ Real results from `python scripts/run_backtest.py --district <district> --no-upl
 | 2023-12-01 to 2024-02-29 | 0 / 0 / 0 / 91 | 0 / 0 / 1 / 90 | 0 / 0 / 0 / 91 | 0 / 0 / 0 / 91 | 0 / 0 / 0 / 91 |
 | 2022-12-01 to 2023-02-28 | 0 / 0 / 0 / 90 | 0 / 0 / 1 / 89 | 0 / 0 / 0 / 90 | 0 / 0 / 0 / 90 | 0 / 0 / 1 / 89 |
 
-None of the five districts had a proxy-frost night in any of these four winters, so there was nothing to catch or miss; the few WARN nights count as false alarms. The lowest ERA5 night minimum in each district and winter was above 2 °C (for example Agra: 4.7, 5.8, 5.2 and 3.2 °C). For wheat the counts are 0 / 0 / 0 on every night, because wheat (sensitivity 0.3) is never WARN by design. `web/src/mocks/backtest.json` holds the real Agra 2025-12-01 to 2026-02-28 output, not simulated numbers.
+None of the five districts had a proxy-frost night in any of these four winters, so there was nothing to catch or miss; the few WARN nights count as false alarms. The lowest ERA5 night minimum in each district and winter was above 2 °C (for example Agra: 4.7, 5.8, 5.2 and 3.2 °C). For wheat, caught, missed and false alarms are 0 in every district and winter above (every night is quiet), because wheat (sensitivity 0.3) is never WARN by design. `web/src/mocks/backtest.json` holds the real Agra 2025-12-01 to 2026-02-28 output, not simulated numbers.
 
 ## Safety
 
