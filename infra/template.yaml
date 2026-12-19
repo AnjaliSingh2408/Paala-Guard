@@ -437,17 +437,19 @@ Resources:
           COMPOSE_WITH_LLM: "0"
       Policies:
         - Statement:
+            # Farms: sign-up creates and fills a farm, "stop"/"start" update it, "delete" removes it.
+            # Scan finds a farm by chat_id (a handful of farms; add a GSI when this grows).
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:Query]
+              Action: [dynamodb:GetItem, dynamodb:Query, dynamodb:Scan, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
               Resource: !GetAtt FarmsTable.Arn
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:DeleteItem, dynamodb:BatchWriteItem]
               Resource:
                 - !GetAtt RunsTable.Arn
                 - !Sub "${RunsTable.Arn}/index/by_night"
                 - !GetAtt FeedbackTable.Arn
             - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:BatchGetItem, dynamodb:BatchWriteItem]
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:DeleteItem, dynamodb:BatchGetItem, dynamodb:BatchWriteItem]
               Resource: !GetAtt CheckpointsTable.Arn
             - Effect: Allow
               Action: secretsmanager:GetSecretValue
@@ -533,6 +535,18 @@ Resources:
           Properties:
             Name: !Sub "${AWS::StackName}-morning-0730-ist"
             ScheduleExpression: cron(30 7 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            Input: !Sub '{"url": "${N8nBaseUrl}/webhook/wf3-morning", "body": {}}'
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+              MaximumEventAgeInSeconds: 3600
+            DeadLetterConfig:
+              Arn: !GetAtt SchedulerDLQ.Arn
+        MorningSecondAsk:                   # same WF3; the agent re-asks only farms that have not answered
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub "${AWS::StackName}-morning-1000-ist"
+            ScheduleExpression: cron(0 10 * * ? *)
             ScheduleExpressionTimezone: Asia/Kolkata
             Input: !Sub '{"url": "${N8nBaseUrl}/webhook/wf3-morning", "body": {}}'
             RetryPolicy:

@@ -1,7 +1,7 @@
 """Internal routes for n8n (X-Internal-Key). These DO include chat_id; the dashboard routes never do.
 
 GET /internal/farms-for-run[?night_date=YYYY-MM-DD&risk=WARN,WATCH]
-    -> JSON array of unpaused farms. With night_date+risk: only farms whose Run for that night
+    -> JSON array of unpaused farms (farms still in sign-up are skipped). With night_date+risk: only farms whose Run for that night
        has one of those risks. n8n's HTTP Request node turns the array into one item per farm.
 GET /internal/runs?night_date=YYYY-MM-DD
     -> JSON array of that night's Runs (via GSI by_night), each with the farm's chat_id.
@@ -90,7 +90,8 @@ def farm_view(f: dict) -> dict:
 
 
 def farms_for_run(q: dict):
-    farms = {fid: f for fid, f in all_farms().items() if not f.get("paused") and f.get("chat_id") is not None}
+    farms = {fid: f for fid, f in all_farms().items()
+             if not f.get("paused") and not f.get("onboarding") and f.get("chat_id") is not None}
     night, risk = q.get("night_date"), q.get("risk")
     if risk:
         wanted = {r.strip().upper() for r in risk.split(",") if r.strip()}

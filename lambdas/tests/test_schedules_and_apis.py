@@ -99,6 +99,8 @@ def aws(monkeypatch):
                              "crop": "wheat", "paused": True, "offset": 0})
         farms.put_item(Item={"farm_id": "F-JAI-005", "name": None, "district": "Jaipur", "crop": "chickpea",
                              "paused": False})                       # no chat_id yet
+        farms.put_item(Item={"farm_id": "F-TG-ABC234", "chat_id": 444, "name": None, "paused": False,
+                             "onboarding": True})                    # sign-up not finished
         runs = ddb.Table("runs")
         msg = "मौसम के पूर्वानुमान के अनुसार, ..."
         runs.put_item(Item={"farm_id": "F-AGR-001", "night_date": NIGHT, "risk": "WARN", "rule_score": 10,
@@ -128,7 +130,7 @@ def body(r):
 def test_farms_for_run_all_unpaused_with_chat_id(aws):
     mod = load("internal_api")
     status, farms = body(mod.handler(http_event("GET /internal/farms-for-run", "/internal/farms-for-run"), None))
-    assert status == 200 and [f["farm_id"] for f in farms] == ["F-AGR-001", "F-HIS-002"]   # paused + no chat skipped
+    assert status == 200 and [f["farm_id"] for f in farms] == ["F-AGR-001", "F-HIS-002"]   # paused, no chat, onboarding skipped
     assert farms[0]["chat_id"] == 111
 
 
@@ -163,6 +165,7 @@ def test_dashboard_farms_join_night_and_never_chat_id(aws):
     by = {f["farm_id"]: f for f in data["farms"]}
     assert by["F-AGR-001"]["risk"] == "WARN" and by["F-HIS-002"]["rule_score"] == 5.6
     assert by["F-JAI-005"]["risk"] is None
+    assert "F-TG-ABC234" not in by                                     # still signing up
 
 
 def test_dashboard_farm_runs_newest_first_with_audio_and_feedback(aws):
