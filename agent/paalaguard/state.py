@@ -32,3 +32,4 @@ class FarmRunState(TypedDict, total=False):
     compose_attempts: int
     guard_ok: bool
     guard_note: str
+    hold_send: bool                 # quiet hours: log the decision, do not send

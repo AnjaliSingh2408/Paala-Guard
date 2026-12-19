@@ -5,7 +5,12 @@ Owner: **P1**. Python 3.12. API shapes: `docs/contracts.md` §3.3–3.6.
 ```
 agent/
   paalaguard/
-    api.py          FastAPI app: /health, /agent/onboard|evening|morning|resume (MOCK responses for now)
+    api.py          FastAPI app: /health, /agent/onboard|evening|morning|resume, commands, quiet hours
+    graphs/evening.py   evening risk graph (one warning per farm per night)
+    graphs/morning.py   morning question: interrupt -> parse reply -> Feedback -> offset learning
+    graphs/signup.py    sign-up: location -> crop -> sowing date (confirmed) -> irrigation
+    learning.py     farm offset rules (contracts §4.1)
+    quiet.py        quiet hours 21:00-07:00 IST (agent-started messages only)
     auth.py         X-Internal-Key check (Secrets Manager paalaguard/internal, cached)
     rules.py        rule score and risk band
     crops.py        crop stage + sensitivity
@@ -13,6 +18,7 @@ agent/
     advice.py       advice library filtering (data/advice_library.json)
     strings.py      Hindi strings from shared/strings_hi.json
     state.py        FarmRunState
+    store.py        Farms / Runs / Feedback (DynamoDB, or seed data + memory locally)
   lambda_handler.py Mangum entry point for Lambda
   Dockerfile        Lambda container image (build from repo root)
   tests/
@@ -23,7 +29,7 @@ agent/
 ```bash
 cd agent
 py -3.12 -m venv .venv && source .venv/Scripts/activate   # macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-dev.txt   # dev adds moto for the DynamoDB checkpoint test
 python -m pytest -q
 
 export INTERNAL_KEY=local-dev-key          # local only; in AWS the key comes from Secrets Manager
@@ -45,14 +51,26 @@ Interactive docs are at http://localhost:8000/docs.
 
 ## Current behaviour
 
-| Route | State |
+| Route | What it does |
 |---|---|
-| `/agent/evening` | **Real:** LangGraph evening graph (weather → rules → Bedrock check → advice → fixed Hindi message → guard → Runs). One warning per farm per night. |
-| `/agent/morning` | Simple: asks `q_frost` with buttons `frost_yes`/`frost_no` |
-| `/agent/resume` | Simple:<br>• `frost_*` → `q_acted` (`acted_*` buttons), with `learn_earlier` if that night's Run was NONE<br>• `acted_*`, `ack` → `thanks`<br>• `more` → the stored warning<br>• spray/medicine words → `ask_kvk`<br>• STOP/delete → `paused`/`deleted`<br>• empty reply → `voice_retry` |
-| `/agent/onboard` | Mock: `onboard_soon` (spray questions get `ask_kvk`) |
+| `/agent/evening` | LangGraph evening graph (weather → rules → Bedrock check → advice → fixed Hindi message → guard → Runs). One warning per farm per night. In quiet hours: logged, not sent (`held`). Also closes last night's unanswered morning question. |
+| `/agent/morning` | Morning graph. 07:30 first ask, 10:00 second ask (only if no answer), later call closes as `no_reply`. |
+| `/agent/resume` | Button taps and replies. Morning: buttons, yes/no words or free text (Bedrock) → Feedback → offset learning → `thanks`. Evening: `more` → the stored warning. A farm in sign-up → sign-up. |
+| `/agent/onboard` | Every message from a chat, found by `chat_id`. New chat → sign-up. Known farm → this morning's question. |
+| All | `stop`/`start` (pause / resume), `delete` (farm, runs, feedback, threads), spray words → `ask_kvk`, empty reply → `voice_retry`. Replies are answered at any hour. |
 
-Every message has `buttons: [{key, text_hi, action}]`. n8n builds `callback_data = action|farm_id|night_date`. Feedback storage and offset learning come with the morning graph.
+Every message has `buttons: [{key, text_hi, action}]`. n8n builds `callback_data = action|farm_id|night_date`.
+
+**Checkpoints:** all three graphs use the DynamoDB checkpointer when `CHECKPOINTS_TABLE` is set (`thread_id` `<farm_id>#<night_date>#evening|morning|onboard`). Without it they use memory, which works only within one process. On Lambda the table is required, because a reply arrives in a different invocation from the question.
+
+**Bedrock tasks** (all are optional; each failure has a fixed fallback):
+
+| Task | Used for | If it fails |
+|---|---|---|
+| `assess` | may raise tonight's risk | rules decide |
+| `advice` | choose up to 2 allowed advice ids | first allowed advice |
+| `feedback` | free-text morning answer → `frost_observed` / `action_taken` | ask again with buttons |
+| `sowing_date` | sowing dates the rules cannot read | ask again |
 
 ## Deploy (with the rest of the stack)
 
@@ -112,6 +130,14 @@ curl -s -X POST "$API/agent/morning" "${H[@]}" -d '{"farm_id":"F-AGR-001","night
 curl -s -X POST "$API/agent/resume"  "${H[@]}" -d '{"farm_id":"F-AGR-001","night_date":"<DEMO_DATE>","flow":"morning","reply":"frost_yes|F-AGR-001|<DEMO_DATE>"}'
 # 6. spray question: expect the fixed ask_kvk text
 curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1,"reply":"कौन सा कीटनाशक डालूँ?"}'
+# 7. sign-up for a test chat (use a made-up chat id; delete it at the end)
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"namaste"}'
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"location:29.1492,75.7217"}'
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"sarson"}'
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"around 25 October"}'
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"haan"}'
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"nahin"}'      # expect "done": true
+curl -s -X POST "$API/agent/onboard" "${H[@]}" -d '{"chat_id":1001,"reply":"mera data hatao"}'
 unset KEY
 ```
 

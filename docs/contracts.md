@@ -3,7 +3,18 @@
 Single source of truth for P1 (agent), P2 (AWS backend) and P3 (frontend + n8n).
 **This file changes only by pull request.** Items marked **(proposed)** were not in the original brief; confirm or change them in review.
 
-**Changelog (this PR):**
+**Changelog (morning + sign-up PR):**
+- **Runs:** `crop_stage`, `sensitivity` and `offset` (already written by the evening graph and returned by `/farms/{id}/runs`).
+- **Farms:** `onboarding`, `onboard_date`, `onboarded_at`. Farms still in sign-up are skipped by `/internal/farms-for-run` and `/farms`.
+- **Feedback:** `no_reply`, `offset_applied`, `offset_change`, `offset_after`, `offset_reason`, `updated_at`. The learning rules are in §4.1.
+- **`/agent/onboard`:** now takes every inbound message from a chat and finds the farm by `chat_id`. New chats get sign-up; known farms get their open morning question. The response gains `night_date`.
+- **`/agent/morning`:** a second ask at 10:00, then a close as `no_reply`. New response fields: `asked_count`, `held`, `closed`.
+- **`/agent/evening`:** during quiet hours it decides and logs but does not send (`held: "quiet_hours"`). It also closes last night's unanswered morning question.
+- **Callback actions:** new `crop_<crop>`, `sow_yes`/`sow_no`, `irr_yes`/`irr_no` (§5).
+- **Schedules:** new `cron(0 10 * * ? *)` that runs WF3 again (second ask).
+- **Quiet hours** 21:00–07:00 IST (§8).
+
+**Changelog (earlier PR):**
 - **Tables:** Checkpoints now uses the `langgraph-checkpoint-aws` PK/SK key layout. Runs gains `morning_followup`, and AdviceLibrary gains `title_en`, with keys `adv_*` and `ask_kvk`.
 - **Messages:** every message now carries `buttons[{key, text_hi, action}]`.
 - **Voice:** `/voice/speak` takes an optional `chat_id` (and then sends the voice note itself). Both `/voice/*` routes answer HTTP 200 with `fallback:true` on failure.
@@ -36,6 +47,11 @@ All tables are on-demand. In boto3, numbers come back as `Decimal`.
 | `offset` | | N | Learned farm offset, clamped `-2..+2` |
 | `language` | | S | `hi` |
 | `paused` | | BOOL | `true` = no agent-started messages |
+| `onboarding` | | BOOL | `true` while sign-up is not finished (no lat/lon/crop yet). Such farms get no agent-started messages and are not shown on the dashboard |
+| `onboard_date` | | S | `YYYY-MM-DD` the sign-up started; part of the sign-up `thread_id` |
+| `onboarded_at` | | S \| NULL | ISO 8601 with `+05:30` |
+
+Sign-up farms get a random `farm_id` `F-TG-XXXXXX` (never derived from `chat_id`).
 
 ### 1.2 Runs
 
@@ -44,6 +60,9 @@ All tables are on-demand. In boto3, numbers come back as `Decimal`.
 | `farm_id` | PK | S | |
 | `night_date` | SK | S | See §2 |
 | `forecast_summary` | | M | `{min_temp_c, min_soil_temp_c, avg_cloud_pct, avg_wind_kmh, avg_dew_gap_c}` **(proposed field names)** |
+| `crop_stage` | | S | `vegetative` \| `flowering` \| `pod` that night |
+| `sensitivity` | | N | Crop sensitivity that night (§4); the learning rules use it |
+| `offset` | | N | Farm offset used in `rule_score` that night |
 | `rule_points` | | N | Raw rule points, before sensitivity |
 | `rule_score` | | N | `rule_points × sensitivity + offset` |
 | `rule_reasons` | | L(S) | e.g. `["min 2C","clear sky","calm wind"]` |
@@ -69,7 +88,15 @@ All tables are on-demand. In boto3, numbers come back as `Decimal`.
 | `action_taken` | | BOOL \| NULL | `null` until answered |
 | `raw_reply` | | S \| NULL | Text, or button callback_data |
 | `transcript` | | S \| NULL | Transcribe output for voice replies |
-| `asked_count` | | N | Times the morning question was sent |
+| `asked_count` | | N | Times the morning question was sent (1 at 07:30, 2 after the 10:00 second ask) |
+| `no_reply` | | BOOL | `true` = still no answer after the second ask (closed; no offset change) |
+| `offset_applied` | | BOOL | The learning rule ran for this night (it runs once) |
+| `offset_change` | | N | `-1`, `0` or `+1` |
+| `offset_after` | | N | Farm offset after this night |
+| `offset_reason` | | S | e.g. `frost on a WATCH night`, `3 WARN nights without frost`, `no reply` |
+| `updated_at` | | S | ISO 8601 with `+05:30` |
+
+`transcript` is not filled yet: n8n sends voice transcripts as plain `reply` text.
 
 ### 1.4 AdviceLibrary
 
@@ -145,7 +172,7 @@ n8n builds `callback_data = <action>|<farm_id>|<night_date>` (§5) and uses `tex
 |---|---|---|---|---|
 | GET | `/health` | P2 | none | Sync |
 | POST | `/telegram/webhook` | P2 | Telegram secret | Sync (enqueues to SQS) |
-| ANY | `/agent/{proxy+}`: `onboard`, `evening`, `morning`, `resume` | P1 | X-Internal-Key | Sync (≤ 25 s; graph budget 20 s) |
+| ANY | `/agent/{proxy+}`: `onboard`, `evening`, `morning`, `resume` | P1 | X-Internal-Key | Sync (≤ 25 s; graph budget 20 s per call) |
 | POST | `/voice/speak` | P2 | X-Internal-Key | Sync |
 | POST | `/voice/listen` | P2 | X-Internal-Key | Async (returns `job_id`) |
 | GET | `/voice/listen/{job_id}` | P2 | X-Internal-Key | Sync (poll) |
@@ -163,7 +190,7 @@ n8n webhooks (header `X-N8N-Secret`, all answer at once):
 |---|---|---|
 | `POST /webhook/wf1-inbound` | telegram-worker Lambda (from SQS) | one Telegram Update |
 | `POST /webhook/wf2-evening` | trigger_n8n, schedule `cron(30 16 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: today IST) |
-| `POST /webhook/wf3-morning` | trigger_n8n, schedule `cron(30 7 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: yesterday IST) |
+| `POST /webhook/wf3-morning` | trigger_n8n, schedules `cron(30 7 * * ? *)` and `cron(0 10 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: yesterday IST). The 10:00 run is the second ask: the agent sends only to farms that have not answered |
 
 Schedules: EventBridge Scheduler → `trigger_n8n` Lambda (Scheduler cannot call HTTP URLs). 2 delivery retries + 2 async-invoke retries, then SQS `<stack>-schedules-dlq`.
 
@@ -177,18 +204,25 @@ Response `200`:
 {"ok": true}
 ```
 
-### 3.3 POST /agent/onboard **(proposed shape)**
+### 3.3 POST /agent/onboard
 
-Request:
+Every inbound text, voice transcript or location from a chat. The agent finds the farm by `chat_id`, so n8n does not need to know who the chat is.
+
+Request (`reply` is the text, the transcript, or `location:<lat>,<lon>` for a Telegram location):
 ```json
-{"chat_id": 123456789, "reply": "text or callback_data from the farmer"}
+{"chat_id": 123456789, "reply": "location:29.1492,75.7217"}
 ```
 Response `200`:
 ```json
-{"farm_id": "F-AGR-001", "done": false,
- "message": {"text_hi": "...", "button_keys": ["..."]}}
+{"farm_id": "F-TG-7KQ2MZ", "night_date": "2026-12-19", "done": false,
+ "message": {"text_hi": "...", "button_keys": ["crop_potato", "..."],
+             "buttons": [{"key": "crop_potato", "text_hi": "आलू", "action": "crop_potato"}, "..."]}}
 ```
-`done: true` means the Farms item is complete. Onboarding is multi-turn: later turns go through `/agent/resume` with `flow: "onboard"`. `chat_id` is allowed here because n8n is an internal caller.
+- **New chat:** a farm is created (`onboarding: true`) and sign-up starts. Steps: location → crop (7 buttons) → sowing date (text or voice, read back for yes/no) → irrigation (yes/no) → `done: true`.
+- **Farm in sign-up:** the reply goes to the next step. `night_date` = `onboard_date`. n8n uses it in `callback_data`.
+- **Known farm:** the reply answers this morning's open question (`night_date` = yesterday). If none is open, the reply is `thanks`.
+- `stop`/`start`/`delete` commands and spray questions work here as well (§3.6).
+- `chat_id` is allowed here because n8n is an internal caller. It is never in a response.
 
 ### 3.4 POST /agent/evening
 
@@ -209,6 +243,8 @@ Response `200`:
 - Weather unavailable: `risk` `WATCH`, `rule_reasons` `["weather unavailable"]`, `send: true` with the fixed `fallback_weather` text and no buttons.
 - If the LLM fails, `llm_reasoning` is `null`, the rules decide and `text_hi` comes from the fixed Hindi template.
 - `button_keys` are keys in `shared/strings_hi.json`.
+- **Quiet hours** (21:00–07:00 IST): the run is logged, `send` is `false` and `held` is `"quiet_hours"`. `Runs.sent` stays `false`, so a later call can still send.
+- It also closes last night's morning question as `no_reply` if it was asked twice and never answered.
 
 ### 3.5 POST /agent/morning
 
@@ -218,11 +254,21 @@ Request (`night_date` = yesterday):
 ```
 Response `200` **(proposed shape)**:
 ```json
-{"farm_id": "F-AGR-001", "night_date": "DEMO_DATE", "send": true,
+{"farm_id": "F-AGR-001", "night_date": "DEMO_DATE", "send": true, "asked_count": 1,
  "message": {"text_hi": "...", "button_keys": ["btn_yes", "btn_no"],
              "buttons": [{"key": "btn_yes", "text_hi": "हाँ", "action": "frost_yes"},
                          {"key": "btn_no", "text_hi": "नहीं", "action": "frost_no"}]}}
 ```
+| Call | Result |
+|---|---|
+| First call (07:30) | Starts the morning graph, `send: true`, `asked_count: 1` |
+| Second call (10:00), no answer yet | Same question again, `send: true`, `asked_count: 2` |
+| Second call, already answered (fully or partly) | `send: false` |
+| Any later call, still no answer | Closes the thread as `no_reply`, `send: false`, `closed: "no_reply"` |
+| Farm `paused` or `onboarding` | `send: false` |
+| Quiet hours | `send: false`, `held: "quiet_hours"` |
+
+Graph: `ask_followup → interrupt → parse_reply → update_memory → adjust_farm_offset → thank`. `thread_id` = `<farm_id>#<night_date>#morning`.
 
 ### 3.6 POST /agent/resume
 
@@ -241,7 +287,12 @@ Response `200` **(proposed shape)**:
              "buttons": [{"key": "btn_yes", "text_hi": "हाँ", "action": "acted_yes"},
                          {"key": "btn_no", "text_hi": "नहीं", "action": "acted_no"}]}}
 ```
-`message` may be `null` when there is nothing to send. `reply: ""` (a voice note that could not be understood) returns the `voice_retry` text. Spray/medicine/dose words in any reply return the fixed `ask_kvk` text.
+`message` may be `null` when there is nothing to send. Replies are answered at any hour (quiet hours apply only to messages the agent starts).
+- `reply: ""` (a voice note that could not be understood) returns the `voice_retry` text.
+- Spray/medicine/dose words in any reply return the fixed `ask_kvk` text and do not move any flow forward.
+- **Commands, in every flow:** `cmd_stop` sets `paused: true` (`paused` text), and `cmd_start` sets it back (`resumed` text). `cmd_delete` deletes the farm's Farms, Runs and Feedback items and its LangGraph threads (`deleted` text).
+- **Morning replies:** buttons (`frost_*`, `acted_*`), yes/no words, or free Hindi/Hinglish text read by Bedrock into `{"frost_observed": true|false|null, "action_taken": true|false|null}`. An unclear answer repeats the question with the `use_buttons` text. Bedrock failing counts as unclear.
+- **Farm in sign-up:** the reply goes to sign-up whatever `flow` says, and the response has `flow: "onboard"` and `night_date` = `onboard_date`. WF1 sends sign-up button taps here with `flow: "morning"`.
 
 ### 3.7 POST /voice/speak
 
@@ -404,6 +455,19 @@ Rules (hourly, 18:00 on `night_date` to 08:00 next day, IST):
 `rule_score = rule_points × sensitivity + offset` (offset clamped −2..+2).
 Bands: `< 4` NONE, `4 – <7` WATCH, `≥ 7` WARN. The LLM may raise risk, never lower it.
 
+### 4.1 Learning the farm offset (`agent/paalaguard/learning.py`)
+
+It runs once per farm and night, after the morning answer.
+
+| Answer | Change |
+|---|---|
+| Frost observed on a WATCH or NONE night | offset **+1**, and the reply starts with `learn_earlier` |
+| Three WARN nights in a row (consecutive dates), each `frost_observed: false` | offset **−1**, but never below 0 for sensitivity 1.0 crops. Nights already used for a −1 do not count again |
+| No reply after the second ask | `no_reply: true`, no change |
+| Anything else (frost on a WARN night, no frost on NONE/WATCH, unclear) | no change |
+
+The offset is always clamped to −2..+2. Sensitivity is taken from that night's Run.
+
 ---
 
 ## 5. Telegram callback_data
@@ -418,8 +482,11 @@ Format: `<action>|<farm_id>|<night_date>`. Hard limit: **64 bytes**.
 | `frost_no` | `frost_no\|F-AGR-001\|2026-12-18` | 29 |
 | `acted_yes` | `acted_yes\|F-AGR-001\|2026-12-18` | 30 |
 | `acted_no` | `acted_no\|F-AGR-001\|2026-12-18` | 29 |
+| `crop_<crop>` | `crop_vegetables\|F-TG-7KQ2MZ\|2026-12-19` | 38 |
+| `sow_yes` / `sow_no` | `sow_yes\|F-TG-7KQ2MZ\|2026-12-19` | 30 |
+| `irr_yes` / `irr_no` | `irr_yes\|F-TG-7KQ2MZ\|2026-12-19` | 30 |
 
-The longest action plus two `|` and the date is 21 bytes, so `farm_id` must be ≤ 40 ASCII chars. Always call `answerCallbackQuery` for every button tap.
+The longest action (`crop_vegetables`, 15) plus two `|` and the date is 27 bytes, so `farm_id` must be ≤ 37 ASCII chars (sign-up ids are 11). Always call `answerCallbackQuery` for every button tap.
 
 The action comes from `message.buttons[i].action` (§3.0). WF1 sends `ack`/`more` to `/agent/resume` with flow `evening`, and `frost_*`/`acted_*` with flow `morning`.
 
@@ -466,3 +533,4 @@ Every non-2xx response body:
 | Every synchronous endpoint answers within | **25 s** (API Gateway HTTP API hard limit is 30 s) |
 | Slower work | Async: return `202` or a `job_id` and let the caller poll |
 | Async endpoints | `POST /voice/listen`, `POST /simulate/evening` |
+| Quiet hours | 21:00–07:00 IST, only for messages the agent starts (evening warning, morning question). Replies are always sent |

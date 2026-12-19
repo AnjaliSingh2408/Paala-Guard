@@ -1,9 +1,18 @@
 """Paala Guard agent API (docs/contracts.md §3.3-3.6).
 
-/agent/evening runs the LangGraph evening graph. onboard, morning and resume are still simple mocks.
+/agent/evening  -> graphs/evening.py (quiet hours hold the send)
+/agent/morning  -> graphs/morning.py: 1st ask, 2nd ask (10:00), close as no_reply after that
+/agent/onboard  -> every message from a chat, found by chat_id: sign-up (graphs/signup.py) for new chats,
+                   the morning reply for known farms
+/agent/resume   -> button taps and replies for a known farm_id (flow evening | morning | onboard)
+
+Commands (stop, start, delete) and spray/medicine questions are handled here, in every flow.
+Quiet hours (21:00-07:00 IST) apply only to messages the agent starts: evening and morning.
+Replies (onboard, resume) are always answered.
 """
 import json
-from datetime import date
+import logging
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -16,7 +25,11 @@ from . import strings
 from .advice import get_advice
 from .auth import key_matches
 from .guard import is_command, mentions_chemicals
+from .graphs import morning, signup
 from .graphs.evening import FarmNotFound, run_evening
+from .graphs.evening import get_checkpointer as evening_checkpointer
+from .graphs.evening import thread_id
+from .quiet import in_quiet_hours, now_ist
 from .store import get_store
 
 _HERE = Path(__file__).resolve()
@@ -24,7 +37,8 @@ DEMO_FILES = [_HERE.parents[1] / "shared" / "seed" / "demo.json", _HERE.parents[
 
 DATE = r"^\d{4}-\d{2}-\d{2}$|^DEMO_DATE$"
 
-app = FastAPI(title="Paala Guard agent", version="0.1.0")
+app = FastAPI(title="Paala Guard agent", version="0.2.0")
+log = logging.getLogger(__name__)
 
 
 # ---------- errors: {"error": "...", "fallback": false} ----------
@@ -96,6 +110,66 @@ def farm_name(farm: dict) -> str:
     return farm.get("name") or strings.get("name_fallback")
 
 
+def out_msg(out: dict | None) -> dict | None:
+    """A graph's {"text_hi", "button_keys", "actions"} -> the Message object."""
+    return msg(out["text_hi"], out.get("button_keys"), out.get("actions")) if out else None
+
+
+def yesterday_ist() -> str:
+    return (now_ist().date() - timedelta(days=1)).isoformat()
+
+
+def delete_farm(farm: dict) -> None:
+    """cmd_delete: Farms, Runs and Feedback items, and the farm's LangGraph threads."""
+    farm_id = farm["farm_id"]
+    nights = get_store().delete_farm(farm_id)
+    morning.delete_threads(farm_id, nights)
+    signup.delete_thread(farm_id, farm.get("onboard_date"))
+    saver = evening_checkpointer()
+    for night in nights if saver else []:
+        try:
+            saver.delete_thread(thread_id(farm_id, night, "evening"))
+        except Exception as exc:  # noqa: BLE001 - checkpoints also expire by TTL (30 days)
+            log.warning("could not delete evening thread %s %s: %s", farm_id, night, exc)
+
+
+def command_reply(farm: dict | None, reply: str) -> dict | None:
+    """stop / start / delete / spray question. Returns the Message, or None if the reply is none of these."""
+    if is_command(reply, "cmd_delete"):
+        if farm:
+            delete_farm(farm)
+        return msg(strings.get("deleted"))
+    if is_command(reply, "cmd_stop"):
+        if farm:
+            get_store().update_farm(farm["farm_id"], {"paused": True})
+        return msg(strings.get("paused"))
+    if is_command(reply, "cmd_start") and farm and not farm.get("onboarding"):
+        get_store().update_farm(farm["farm_id"], {"paused": False})
+        return msg(strings.get("resumed"))
+    if mentions_chemicals(reply):
+        return msg(strings.get(get_advice("ASK_KVK")["text_key"]))
+    return None
+
+
+def morning_reply(farm_id: str, night: str, reply: str) -> tuple[dict | None, bool]:
+    """Feed a reply to the morning thread, starting it first if needed. Returns (Message, done)."""
+    st = morning.status(farm_id, night)
+    if st["exists"] and not st["waiting"]:   # already answered (or closed): nothing changes
+        return msg(strings.get("thanks")), True
+    if not st["exists"]:
+        morning.start(farm_id, night)
+    out, done = morning.resume(farm_id, night, reply)
+    return out_msg(out), done
+
+
+def close_unanswered_morning(farm_id: str, night: str) -> None:
+    """Asked twice and still no answer: record no_reply (no offset change)."""
+    fb = get_store().get_feedback(farm_id, night) or {}
+    st = morning.status(farm_id, night)
+    if st["waiting"] and fb.get("asked_count", 0) >= 2 and fb.get("frost_observed") is None:
+        morning.close_no_reply(farm_id, night)
+
+
 def msg(text_hi: str, button_keys: list[str] | None = None, actions: list[str] | None = None) -> dict:
     """Message for n8n. Each button has its Hindi label and its callback action, so n8n builds
     callback_data = "<action>|<farm_id>|<night_date>" without knowing what the question was."""
@@ -114,10 +188,36 @@ def health():
 
 @app.post("/agent/onboard")
 def onboard(body: OnboardIn):
-    if mentions_chemicals(body.reply):
-        return {"farm_id": None, "done": False, "message": msg(strings.get(get_advice("ASK_KVK")["text_key"]))}
-    # MOCK: onboarding is not built yet.
-    return {"farm_id": None, "done": False, "message": msg(strings.get("onboard_soon"))}
+    """Every inbound message from a chat (text, voice transcript, location). Replies: no quiet hours."""
+    store = get_store()
+    reply = body.reply.strip()
+    farm = store.find_farm_by_chat(body.chat_id)
+    base = {"farm_id": farm["farm_id"] if farm else None,
+            "night_date": (farm or {}).get("onboard_date") if farm and farm.get("onboarding") else yesterday_ist()}
+
+    cmd = command_reply(farm, reply)
+    if cmd:
+        return {**base, "done": not (farm and farm.get("onboarding")), "message": cmd}
+    if not reply and farm:
+        return {**base, "done": False, "message": msg(strings.get("voice_retry"))}
+
+    if not farm:                                 # new chat: start sign-up
+        farm_id, onboard_date, out = signup.start(body.chat_id)
+        done = False
+        if parse_location_reply := signup.parse_location(reply):   # first message was already a location
+            out, done = signup.resume(farm_id, onboard_date, reply)
+        return {"farm_id": farm_id, "night_date": onboard_date, "done": done, "message": out_msg(out)}
+
+    if farm.get("onboarding"):                   # sign-up in progress
+        out, done = signup.resume(farm["farm_id"], farm["onboard_date"], reply)
+        return {**base, "done": done, "message": out_msg(out)}
+
+    # A known farm writing in: the answer to this morning's question, if one is open.
+    night = yesterday_ist()
+    if morning.status(farm["farm_id"], night)["waiting"]:
+        message, done = morning_reply(farm["farm_id"], night, reply)
+        return {**base, "night_date": night, "done": done, "message": message}
+    return {**base, "done": True, "message": msg(strings.get("thanks"))}
 
 
 @app.post("/agent/evening")
@@ -125,15 +225,20 @@ def evening(body: NightIn):
     night, err = resolve_night(body.night_date)
     if err:
         return err
+    quiet = in_quiet_hours()
     try:
-        st = run_evening(body.farm_id, night)
+        st = run_evening(body.farm_id, night, hold_send=quiet)
     except FarmNotFound:
         return error(404, f"unknown farm_id {body.farm_id}")
+    try:   # last night's morning question: asked twice, never answered -> no_reply
+        close_unanswered_morning(body.farm_id, (date.fromisoformat(night) - timedelta(days=1)).isoformat())
+    except Exception as exc:  # noqa: BLE001 - never block tonight's warning
+        log.warning("could not close morning thread for %s: %s", body.farm_id, exc)
     message = None
     if st.get("send") and st.get("message_hi"):
         buttons = [] if st.get("message_key_list") == ["fallback_weather"] else ["btn_ack", "btn_more"]
         message = msg(st["message_hi"], buttons, ["ack", "more"][:len(buttons)])
-    return {
+    out = {
         "farm_id": body.farm_id,
         "night_date": night,
         "risk": st.get("risk"),
@@ -144,28 +249,46 @@ def evening(body: NightIn):
         "send": bool(message),
         "message": message,
     }
+    if quiet:
+        out["held"] = "quiet_hours"
+    return out
 
 
 @app.post("/agent/morning")
-def morning(body: NightIn):
+def morning_ask(body: NightIn):
+    """07:30 first ask, 10:00 second ask (only if no answer yet), any later call closes as no_reply."""
     night, err = resolve_night(body.night_date)
     if err:
         return err
     farm, err = farm_or_404(body.farm_id)
     if err:
         return err
-    send = not farm.get("paused", False)
-    return {
-        "farm_id": body.farm_id,
-        "night_date": night,
-        "send": send,
-        "message": msg(strings.get("q_frost", name=farm_name(farm)), ["btn_yes", "btn_no"],
-                       ["frost_yes", "frost_no"]) if send else None,
-    }
+    out = {"farm_id": body.farm_id, "night_date": night, "send": False, "message": None}
+    if farm.get("paused") or farm.get("onboarding"):
+        return out
+    if in_quiet_hours():
+        return {**out, "held": "quiet_hours"}
+
+    store = get_store()
+    fb = store.get_feedback(body.farm_id, night) or {"farm_id": body.farm_id, "night_date": night, "asked_count": 0}
+    st = morning.status(body.farm_id, night)
+    if not st["exists"]:
+        question = morning.start(body.farm_id, night)
+    elif not st["waiting"] or fb.get("frost_observed") is not None:
+        return {**out, "asked_count": fb.get("asked_count", 0)}       # answered (fully or partly): no nagging
+    elif fb.get("asked_count", 0) < 2:
+        question = morning.question(st["pending"] or "frost", farm)    # the second ask
+    else:
+        morning.close_no_reply(body.farm_id, night)
+        return {**out, "asked_count": fb["asked_count"], "closed": "no_reply"}
+    fb["asked_count"] = fb.get("asked_count", 0) + 1
+    store.put_feedback(fb)
+    return {**out, "send": True, "message": out_msg(question), "asked_count": fb["asked_count"]}
 
 
 @app.post("/agent/resume")
 def resume(body: ResumeIn):
+    """Button taps and replies. Replies are always answered (no quiet hours)."""
     night, err = resolve_night(body.night_date)
     if err:
         return err
@@ -176,26 +299,19 @@ def resume(body: ResumeIn):
     reply = body.reply.strip()
     action = reply.split("|", 1)[0]
 
+    cmd = command_reply(farm, reply)
+    if cmd:
+        return {**out, "message": cmd}
     if not reply:  # a voice note that could not be transcribed
-        out.update(done=False, message=msg(strings.get("voice_retry")))
-    elif is_command(reply, "cmd_delete"):
-        out["message"] = msg(strings.get("deleted"))
-    elif is_command(reply, "cmd_stop"):
-        out["message"] = msg(strings.get("paused"))
-    elif mentions_chemicals(reply):
-        out["message"] = msg(strings.get(get_advice("ASK_KVK")["text_key"]))
-    elif body.flow == "morning" and action in ("frost_yes", "frost_no"):
+        return {**out, "done": False, "message": msg(strings.get("voice_retry"))}
+
+    if farm.get("onboarding"):   # sign-up buttons (crop_*, sow_*, irr_*) arrive here as well
+        message, done = signup.resume(body.farm_id, farm["onboard_date"], reply)
+        return {**out, "flow": "onboard", "night_date": farm["onboard_date"], "done": done, "message": out_msg(message)}
+    if body.flow == "morning":
+        message, done = morning_reply(body.farm_id, night, reply)
+        return {**out, "done": done, "message": message}
+    if body.flow == "evening" and action == "more":
         run = get_store().get_run(body.farm_id, night) or {}
-        missed = action == "frost_yes" and run.get("risk", "NONE") == "NONE"
-        text = strings.get("q_acted")
-        if missed:
-            text = strings.get("learn_earlier") + "\n" + text
-        out.update(done=False, message=msg(text, ["btn_yes", "btn_no"], ["acted_yes", "acted_no"]))
-    elif body.flow == "morning" and action in ("acted_yes", "acted_no"):
-        out["message"] = msg(strings.get("thanks"))
-    elif body.flow == "evening" and action == "more":
-        run = get_store().get_run(body.farm_id, night) or {}
-        out["message"] = msg(run["message_hi"]) if run.get("message_hi") else msg(strings.get("thanks"))
-    else:  # ack, or anything else
-        out["message"] = msg(strings.get("thanks"))
-    return out
+        return {**out, "message": msg(run["message_hi"]) if run.get("message_hi") else msg(strings.get("thanks"))}
+    return {**out, "message": msg(strings.get("thanks"))}   # ack, or anything else
