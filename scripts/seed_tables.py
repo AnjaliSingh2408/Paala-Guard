@@ -1,10 +1,12 @@
-"""Load shared/seed/farms.json and agent/paalaguard/data/advice_library.json into DynamoDB.
+"""Load shared/seed/farms.json into the Farms table.
+
+The advice library is NOT a table: the agent reads agent/paalaguard/data/advice_library.json from its image.
 
 Table names come from the CloudFormation stack outputs (default stack: paalaguard).
 Existing farms are NOT overwritten by default, so a learned `offset` is kept.
 
 Usage (from the repo root, AWS credentials set):
-    python scripts/seed_tables.py                 # insert missing farms, upsert advice
+    python scripts/seed_tables.py                 # insert missing farms
     python scripts/seed_tables.py --overwrite     # also replace existing farms (resets offset!)
     python scripts/seed_tables.py --dry-run       # print what would be written
 """
@@ -51,19 +53,14 @@ def main() -> int:
     a = p.parse_args()
 
     farms = json.loads((ROOT / "shared" / "seed" / "farms.json").read_text(encoding="utf-8"))
-    advice = json.loads((ROOT / "agent" / "paalaguard" / "data" / "advice_library.json").read_text(encoding="utf-8"))
-
     if a.dry_run:
         for f in farms:
             print("farm  ", prepare_farm(f))
-        for ad in advice:
-            print("advice", to_dynamo(ad))
         return 0
 
     outs = stack_outputs(a.stack)
     db = boto3.resource("dynamodb", region_name=REGION)
     farms_table = db.Table(outs["FarmsTableName"])
-    advice_table = db.Table(outs["AdviceLibraryTableName"])
 
     for f in farms:
         item = prepare_farm(f)
@@ -79,11 +76,7 @@ def main() -> int:
             else:
                 raise
 
-    for ad in advice:
-        advice_table.put_item(Item=to_dynamo(ad))
-        print(f"advice {ad['advice_id']}: written")
-
-    print(f"Done: {outs['FarmsTableName']}, {outs['AdviceLibraryTableName']}")
+    print(f"Done: {outs['FarmsTableName']}")
     return 0
 
 

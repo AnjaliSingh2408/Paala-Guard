@@ -3,6 +3,8 @@
 Single source of truth for P1 (agent), P2 (AWS backend) and P3 (frontend + n8n).
 **This file changes only by pull request.** Items marked **(proposed)** were not in the original brief; confirm or change them in review.
 
+**Changelog (template review PR):** the unused AdviceLibrary table is removed. The advice library is the bundled file `agent/paalaguard/data/advice_library.json` (§1.4), and `seed_tables.py` seeds only Farms.
+
 **Changelog (backtest PR):** `/backtest` file shape (§3.12): one file per district, per-crop counts `caught`/`missed`/`false_alarms`/`quiet_ok`, ERA5 truth labelled as a reanalysis proxy.
 
 **Changelog (demo control PR):** `/simulate/evening` and `/simulate/reply` built (§3.13–3.14); WF2 accepts an optional `farm_ids` list; `scripts/reset_demo.py` resets the demo nights.
@@ -71,7 +73,7 @@ Sign-up farms get a random `farm_id` `F-TG-XXXXXX` (never derived from `chat_id`
 | `rule_score` | | N | `rule_points × sensitivity + offset` |
 | `rule_reasons` | | L(S) | e.g. `["min 2C","clear sky","calm wind"]` |
 | `risk` | | S | `NONE` \| `WATCH` \| `WARN` (final, after LLM; the LLM may only raise it) |
-| `advice_ids` | | L(S) | From AdviceLibrary |
+| `advice_ids` | | L(S) | From the advice library (§1.4) |
 | `llm_reasoning` | | S \| NULL | `null` if the LLM failed (rules-only) |
 | `message_key_list` | | L(S) | Keys in `shared/strings_hi.json` used to build the message |
 | `message_hi` | | S | Final Hindi text that was sent or would be sent |
@@ -102,11 +104,11 @@ Sign-up farms get a random `farm_id` `F-TG-XXXXXX` (never derived from `chat_id`
 
 `transcript` is not filled yet: n8n sends voice transcripts as plain `reply` text.
 
-### 1.4 AdviceLibrary
+### 1.4 AdviceLibrary (a file, not a table)
 
-Source of truth: `agent/paalaguard/data/advice_library.json` (seeded into the table by `scripts/seed_tables.py`).
+`agent/paalaguard/data/advice_library.json`, bundled into the agent image and read by the dashboard at build time. There is no DynamoDB table: nothing read one, so it was removed from the stack. Each entry has:
 
-| Attribute | Key | Type | Notes |
+| Field | Key | Type | Notes |
 |---|---|---|---|
 | `advice_id` | PK | S | `IRR_EVENING` \| `SMOKE_NW` \| `COVER_YOUNG` \| `LIVESTOCK_IN` \| `ASK_KVK` |
 | `title_en` | | S | Short English title (dashboard, LLM prompt) |
