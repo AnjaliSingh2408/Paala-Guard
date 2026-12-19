@@ -62,26 +62,13 @@
       }
     },
     {
-      "id": "68dda1ac-fc0c-4048-975f-5099718dbc4c",
-      "name": "Seed farms (until F8)",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        440,
-        300
-      ],
-      "parameters": {
-        "jsCode": "// Until P2 ships GET /internal/farms-for-run (F8), the farms live here.\n// Put your team's own Telegram TEST chat ids in n8n only. Never export real chat ids to git.\nconst farms = [\n  { farm_id: 'F-AGR-001', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-HIS-002', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-BAT-003', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-MZF-004', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-JAI-005', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n];\nreturn farms.map(f => ({ json: f }));"
-      }
-    },
-    {
       "id": "ac9ae84a-5467-4bd2-a5e0-e2f7b0c07693",
       "name": "F8: GET /internal/farms-for-run (WARN, WATCH)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         440,
-        520
+        300
       ],
       "parameters": {
         "method": "GET",
@@ -97,8 +84,7 @@
           "id": "REPLACE_ON_IMPORT",
           "name": "Paala Guard Internal Key"
         }
-      },
-      "disabled": true
+      }
     },
     {
       "id": "5992a9c2-ca13-4ec1-bf57-16110673b837",
@@ -451,7 +437,7 @@
       "parameters": {
         "width": 760,
         "height": 220,
-        "content": "## WF3 Morning follow-up\nCalled by the schedule Lambda at 07:30 IST (POST /webhook/wf3-morning, X-N8N-Secret). Body may hold {\"night_date\"}; default **yesterday** in Asia/Kolkata.\nFor each farm: /agent/morning -> if send, Telegram question with the agent's 2 buttons (callback_data = action|farm_id|night_date, e.g. frost_yes|F-AGR-001|2026-01-12). The answers arrive in WF1.\nUntil F8 the seed farms are all asked; with F8 only farms whose Run was WARN or WATCH.\nErrors: Settings → Error workflow = **WF4 Error alerts**. Farms that failed make the run fail after the Summary, so WF4 alerts once per run."
+        "content": "## WF3 Morning follow-up\nCalled by the schedule Lambda at 07:30 IST (POST /webhook/wf3-morning, X-N8N-Secret). Body may hold {\"night_date\"}; default **yesterday** in Asia/Kolkata.\nFor each farm: /agent/morning -> if send, Telegram question with the agent's 2 buttons (callback_data = action|farm_id|night_date, e.g. frost_yes|F-AGR-001|2026-01-12). The answers arrive in WF1.\nFarms come from **F8: GET /internal/farms-for-run (WARN, WATCH)**: only farms whose Run for `night_date` was WARN or WATCH.\nErrors: Settings → Error workflow = **WF4 Error alerts**. Farms that failed make the run fail after the Summary, so WF4 alerts once per run."
       }
     },
     {
@@ -516,18 +502,7 @@
       "main": [
         [
           {
-            "node": "Seed farms (until F8)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Seed farms (until F8)": {
-      "main": [
-        [
-          {
-            "node": "Skip paused",
+            "node": "F8: GET /internal/farms-for-run (WARN, WATCH)",
             "type": "main",
             "index": 0
           }
@@ -693,6 +668,17 @@
           }
         ],
         []
+      ]
+    },
+    "F8: GET /internal/farms-for-run (WARN, WATCH)": {
+      "main": [
+        [
+          {
+            "node": "Skip paused",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

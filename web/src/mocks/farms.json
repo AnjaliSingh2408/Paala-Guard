@@ -13,9 +13,9 @@
       "livestock": false,
       "offset": 0,
       "paused": false,
-      "risk": "WARN",
-      "rule_score": 10.0,
-      "sent": true
+      "risk": "WATCH",
+      "rule_score": 4.0,
+      "sent": false
     },
     {
       "farm_id": "F-HIS-002",
@@ -29,9 +29,9 @@
       "livestock": true,
       "offset": 0,
       "paused": false,
-      "risk": "WATCH",
-      "rule_score": 5.6,
-      "sent": false
+      "risk": "WARN",
+      "rule_score": 8.0,
+      "sent": true
     },
     {
       "farm_id": "F-BAT-003",
@@ -46,7 +46,7 @@
       "offset": 0,
       "paused": false,
       "risk": "NONE",
-      "rule_score": 2.7,
+      "rule_score": 2.1,
       "sent": false
     },
     {
@@ -77,9 +77,9 @@
       "livestock": false,
       "offset": 0,
       "paused": false,
-      "risk": "WARN",
-      "rule_score": 7.0,
-      "sent": true
+      "risk": "WATCH",
+      "rule_score": 4.0,
+      "sent": false
     }
   ]
 }

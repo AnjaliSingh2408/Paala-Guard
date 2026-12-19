@@ -5,55 +5,17 @@
       {
         "night_date": "2026-01-11",
         "forecast_summary": {
-          "min_temp_c": 1.8,
-          "min_soil_temp_c": 0.4,
-          "avg_cloud_pct": 6,
-          "avg_wind_kmh": 3.2,
-          "avg_dew_gap_c": 1.4
+          "min_temp_c": 4.4,
+          "min_soil_temp_c": 2.3,
+          "avg_cloud_pct": 0,
+          "avg_wind_kmh": 6.7,
+          "avg_dew_gap_c": 2.3
         },
-        "rule_points": 10,
-        "rule_score": 10.0,
+        "rule_points": 4,
+        "rule_score": 4.0,
         "rule_reasons": [
-          "min 2C",
-          "soil 0C",
           "clear sky",
-          "calm wind",
-          "small dew gap"
-        ],
-        "risk": "WARN",
-        "advice_ids": [
-          "IRR_EVENING",
-          "SMOKE_NW"
-        ],
-        "llm_reasoning": "Clear, calm night with air near 2C and soil near 0C; potato is fully sensitive. Rules already give WARN; no reason to raise further.",
-        "message_hi": null,
-        "sent": true,
-        "sent_at": "2026-01-11T16:31:00+05:30",
-        "audio_key": null,
-        "feedback": {
-          "frost_observed": true,
-          "action_taken": true
-        },
-        "crop_stage": "flowering",
-        "sensitivity": 1.0,
-        "offset": 0,
-        "audio_url": null
-      },
-      {
-        "night_date": "2026-01-10",
-        "forecast_summary": {
-          "min_temp_c": 3.6,
-          "min_soil_temp_c": 2.4,
-          "avg_cloud_pct": 40,
-          "avg_wind_kmh": 4.1,
-          "avg_dew_gap_c": 1.8
-        },
-        "rule_points": 5,
-        "rule_score": 5.0,
-        "rule_reasons": [
-          "min 4C",
-          "calm wind",
-          "small dew gap"
+          "calm wind"
         ],
         "risk": "WATCH",
         "advice_ids": [],
@@ -62,10 +24,35 @@
         "sent": false,
         "sent_at": null,
         "audio_key": null,
-        "feedback": {
-          "frost_observed": false,
-          "action_taken": false
+        "feedback": null,
+        "crop_stage": "flowering",
+        "sensitivity": 1.0,
+        "offset": 0,
+        "audio_url": null
+      },
+      {
+        "night_date": "2026-01-10",
+        "forecast_summary": {
+          "min_temp_c": 7.2,
+          "min_soil_temp_c": 6.0,
+          "avg_cloud_pct": 0,
+          "avg_wind_kmh": 7.6,
+          "avg_dew_gap_c": 1.7
         },
+        "rule_points": 3,
+        "rule_score": 3.0,
+        "rule_reasons": [
+          "clear sky",
+          "small dew gap"
+        ],
+        "risk": "NONE",
+        "advice_ids": [],
+        "llm_reasoning": "rules only (LLM unavailable)",
+        "message_hi": null,
+        "sent": false,
+        "sent_at": null,
+        "audio_key": null,
+        "feedback": null,
         "crop_stage": "flowering",
         "sensitivity": 1.0,
         "offset": 0,
@@ -79,33 +66,32 @@
       {
         "night_date": "2026-01-11",
         "forecast_summary": {
-          "min_temp_c": 3.1,
-          "min_soil_temp_c": 0.9,
-          "avg_cloud_pct": 12,
-          "avg_wind_kmh": 4.5,
-          "avg_dew_gap_c": 3.0
+          "min_temp_c": 1.8,
+          "min_soil_temp_c": 0.5,
+          "avg_cloud_pct": 40.3,
+          "avg_wind_kmh": 5.4,
+          "avg_dew_gap_c": 0.7
         },
         "rule_points": 8,
-        "rule_score": 5.6,
+        "rule_score": 8.0,
         "rule_reasons": [
-          "min 3C",
-          "soil 1C",
-          "clear sky",
-          "calm wind"
+          "min 2C",
+          "soil 0C",
+          "calm wind",
+          "small dew gap"
         ],
-        "risk": "WATCH",
+        "risk": "WARN",
         "advice_ids": [
-          "SMOKE_NW",
-          "LIVESTOCK_IN"
+          "SMOKE_NW"
         ],
-        "llm_reasoning": "Mustard is still vegetative (0.7). Score 5.6 stays WATCH. No irrigation on this farm, so IRR_EVENING is excluded.",
-        "message_hi": null,
-        "sent": false,
+        "llm_reasoning": "rules only (LLM unavailable)",
+        "message_hi": "मौसम के पूर्वानुमान के अनुसार, Sunita जी, आज रात पाला पड़ने का खतरा है। तापमान 2 डिग्री तक गिर सकता है।\nशाम को खेत की उत्तर और पश्चिम मेड़ पर फसल के बचे हुए हिस्सों से हल्का धुआँ करें।",
+        "sent": true,
         "sent_at": null,
         "audio_key": null,
         "feedback": null,
-        "crop_stage": "vegetative",
-        "sensitivity": 0.7,
+        "crop_stage": "pod",
+        "sensitivity": 1.0,
         "offset": 0,
         "audio_url": null
       }
@@ -117,29 +103,29 @@
       {
         "night_date": "2026-01-11",
         "forecast_summary": {
-          "min_temp_c": 1.9,
-          "min_soil_temp_c": 0.8,
-          "avg_cloud_pct": 8,
-          "avg_wind_kmh": 5.1,
-          "avg_dew_gap_c": 2.6
+          "min_temp_c": 3.1,
+          "min_soil_temp_c": 0.5,
+          "avg_cloud_pct": 51,
+          "avg_wind_kmh": 4.7,
+          "avg_dew_gap_c": 0.9
         },
-        "rule_points": 9,
-        "rule_score": 2.7,
+        "rule_points": 7,
+        "rule_score": 2.1,
         "rule_reasons": [
-          "min 2C",
-          "soil 1C",
-          "clear sky",
-          "calm wind"
+          "min 3C",
+          "soil 0C",
+          "calm wind",
+          "small dew gap"
         ],
         "risk": "NONE",
         "advice_ids": [],
-        "llm_reasoning": null,
+        "llm_reasoning": "rules only (LLM unavailable)",
         "message_hi": null,
         "sent": false,
         "sent_at": null,
         "audio_key": null,
         "feedback": null,
-        "crop_stage": "flowering",
+        "crop_stage": "vegetative",
         "sensitivity": 0.3,
         "offset": 0,
         "audio_url": null
@@ -152,24 +138,22 @@
       {
         "night_date": "2026-01-11",
         "forecast_summary": {
-          "min_temp_c": 3.8,
-          "min_soil_temp_c": 2.5,
-          "avg_cloud_pct": 35,
-          "avg_wind_kmh": 4.0,
-          "avg_dew_gap_c": 1.7
+          "min_temp_c": 7.6,
+          "min_soil_temp_c": 6.1,
+          "avg_cloud_pct": 0.4,
+          "avg_wind_kmh": 6.8,
+          "avg_dew_gap_c": 0.9
         },
         "rule_points": 5,
         "rule_score": 5.0,
         "rule_reasons": [
-          "min 4C",
+          "clear sky",
           "calm wind",
           "small dew gap"
         ],
         "risk": "WATCH",
-        "advice_ids": [
-          "IRR_EVENING"
-        ],
-        "llm_reasoning": "Some cloud cover limits cooling; WATCH is right.",
+        "advice_ids": [],
+        "llm_reasoning": "rules only (LLM unavailable)",
         "message_hi": null,
         "sent": false,
         "sent_at": null,
@@ -188,29 +172,24 @@
       {
         "night_date": "2026-01-11",
         "forecast_summary": {
-          "min_temp_c": 2.7,
-          "min_soil_temp_c": 1.6,
-          "avg_cloud_pct": 4,
-          "avg_wind_kmh": 2.9,
-          "avg_dew_gap_c": 1.9
+          "min_temp_c": 6.2,
+          "min_soil_temp_c": 4.8,
+          "avg_cloud_pct": 0,
+          "avg_wind_kmh": 6.5,
+          "avg_dew_gap_c": 3.3
         },
-        "rule_points": 7,
-        "rule_score": 7.0,
+        "rule_points": 4,
+        "rule_score": 4.0,
         "rule_reasons": [
-          "min 3C",
           "clear sky",
-          "calm wind",
-          "small dew gap"
+          "calm wind"
         ],
-        "risk": "WARN",
-        "advice_ids": [
-          "COVER_YOUNG",
-          "SMOKE_NW"
-        ],
-        "llm_reasoning": "Chickpea is flowering (1.0). Score 7 is WARN.",
+        "risk": "WATCH",
+        "advice_ids": [],
+        "llm_reasoning": "rules only (LLM unavailable)",
         "message_hi": null,
-        "sent": true,
-        "sent_at": "2026-01-11T16:31:00+05:30",
+        "sent": false,
+        "sent_at": null,
         "audio_key": null,
         "feedback": null,
         "crop_stage": "flowering",
