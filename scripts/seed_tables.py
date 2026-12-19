@@ -1,4 +1,4 @@
-"""Load shared/seed/farms.json and shared/seed/advice.json into DynamoDB.
+"""Load shared/seed/farms.json and agent/paalaguard/data/advice_library.json into DynamoDB.
 
 Table names come from the CloudFormation stack outputs (default stack: paalaguard).
 Existing farms are NOT overwritten by default, so a learned `offset` is kept.
@@ -51,7 +51,7 @@ def main() -> int:
     a = p.parse_args()
 
     farms = json.loads((ROOT / "shared" / "seed" / "farms.json").read_text(encoding="utf-8"))
-    advice = json.loads((ROOT / "shared" / "seed" / "advice.json").read_text(encoding="utf-8"))
+    advice = json.loads((ROOT / "agent" / "paalaguard" / "data" / "advice_library.json").read_text(encoding="utf-8"))
 
     if a.dry_run:
         for f in farms:

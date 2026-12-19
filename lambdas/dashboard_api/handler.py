@@ -76,9 +76,10 @@ def error(status, msg):
 
 
 def _scan_farms() -> list[dict]:
+    fields = FARM_FIELDS + ("onboarding",)      # onboarding is read to skip the farm, never returned
     table, items, kwargs = db().Table(os.environ["FARMS_TABLE"]), [], {
-        "ProjectionExpression": ", ".join(f"#f{i}" for i in range(len(FARM_FIELDS))),
-        "ExpressionAttributeNames": {f"#f{i}": f for i, f in enumerate(FARM_FIELDS)}}
+        "ProjectionExpression": ", ".join(f"#f{i}" for i in range(len(fields))),
+        "ExpressionAttributeNames": {f"#f{i}": f for i, f in enumerate(fields)}}
     while True:
         page = table.scan(**kwargs)
         items += page.get("Items", [])
@@ -97,6 +98,8 @@ def get_farms(q: dict):
     by_farm = {r["farm_id"]: plain(r) for r in runs}
     farms = []
     for f in sorted(_scan_farms(), key=lambda f: f["farm_id"]):
+        if f.get("onboarding"):          # sign-up not finished: no location or crop yet
+            continue
         run = by_farm.get(f["farm_id"])
         farms.append({k: f.get(k) for k in FARM_FIELDS} | {
             "risk": run.get("risk") if run else None,
