@@ -15,7 +15,6 @@ Parameters:
     Type: String
     Default: paalaguard/internal
     Description: Secrets Manager name (keys internal_key, n8n_webhook_secret). Created by scripts/create_secrets.sh, never here.
-<<<<<<< Updated upstream
   BedrockModelId:
     Type: String
     Default: ""
@@ -31,12 +30,10 @@ Parameters:
   GuardrailVersion:
     Type: String
     Default: DRAFT
-=======
   N8nBaseUrl:
     Type: String
     Description: n8n base URL, e.g. https://n8n.example.com (no trailing slash). Schedules call <base>/webhook/wf2-evening and wf3-morning.
     Default: https://n8n.example.com
->>>>>>> Stashed changes
   N8nWf1Url:
     Type: String
     Description: n8n WF1 production webhook URL, e.g. https://n8n.example.com/webhook/wf1-inbound
@@ -415,7 +412,6 @@ Resources:
             Path: /voice/listen/{job_id}
             Method: GET
 
-<<<<<<< Updated upstream
   # ---------- Agent: ANY /agent/{proxy+} (FastAPI + LangGraph), container image from agent/Dockerfile ----------
   AgentFunction:
     Type: AWS::Serverless::Function
@@ -427,7 +423,64 @@ Resources:
       PackageType: Image
       Timeout: 29                           # HTTP API stops waiting at 30 s; the graph budget is 20 s
       MemorySize: 1024
-=======
+      Environment:
+        Variables:
+          FARMS_TABLE: !Ref FarmsTable
+          RUNS_TABLE: !Ref RunsTable
+          FEEDBACK_TABLE: !Ref FeedbackTable
+          CHECKPOINTS_TABLE: !Ref CheckpointsTable
+          BEDROCK_MODEL_ID: !Ref BedrockModelId
+          BEDROCK_FALLBACK_MODEL_ID: !Ref BedrockFallbackModelId
+          GUARDRAIL_ID: !Ref GuardrailId
+          GUARDRAIL_VERSION: !Ref GuardrailVersion
+          INTERNAL_SECRET_ID: !Ref InternalSecretName
+          COMPOSE_WITH_LLM: "0"
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:Query]
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
+              Resource:
+                - !GetAtt RunsTable.Arn
+                - !Sub "${RunsTable.Arn}/index/by_night"
+                - !GetAtt FeedbackTable.Arn
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:BatchGetItem, dynamodb:BatchWriteItem]
+              Resource: !GetAtt CheckpointsTable.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+            # Converse needs bedrock:InvokeModel on the profile (or in-Region model) AND on the foundation
+            # models in every Region the profile routes to. Limited to the Claude and Nova families.
+            - Effect: Allow
+              Action: bedrock:InvokeModel
+              Resource:
+                - !If [HasPrimaryModel, !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}", !Ref AWS::NoValue]
+                - !If [HasFallbackModel, !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockFallbackModelId}", !Ref AWS::NoValue]
+                - "arn:aws:bedrock:*::foundation-model/anthropic.claude-*"
+                - "arn:aws:bedrock:*::foundation-model/amazon.nova-*"
+        - !If
+          - HasGuardrail
+          - Statement:
+              - Effect: Allow
+                Action: bedrock:ApplyGuardrail
+                Resource:
+                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${GuardrailId}"
+                  # Standard tier = cross-Region guardrail profile (US destinations)
+                  - !Sub "arn:aws:bedrock:us-east-1:${AWS::AccountId}:guardrail-profile/us.guardrail.v1:0"
+                  - !Sub "arn:aws:bedrock:us-east-2:${AWS::AccountId}:guardrail-profile/us.guardrail.v1:0"
+                  - !Sub "arn:aws:bedrock:us-west-2:${AWS::AccountId}:guardrail-profile/us.guardrail.v1:0"
+          - !Ref AWS::NoValue
+      Events:
+        Agent:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /agent/{proxy+}
+            Method: ANY
+
   # ---------- Schedules: EventBridge Scheduler (IST) -> trigger_n8n -> n8n WF2 / WF3 ----------
   SchedulerDLQ:
     Type: AWS::SQS::Queue
@@ -530,66 +583,11 @@ Resources:
       Handler: handler.handler
       Timeout: 15
       MemorySize: 256
->>>>>>> Stashed changes
       Environment:
         Variables:
           FARMS_TABLE: !Ref FarmsTable
           RUNS_TABLE: !Ref RunsTable
           FEEDBACK_TABLE: !Ref FeedbackTable
-<<<<<<< Updated upstream
-          CHECKPOINTS_TABLE: !Ref CheckpointsTable
-          BEDROCK_MODEL_ID: !Ref BedrockModelId
-          BEDROCK_FALLBACK_MODEL_ID: !Ref BedrockFallbackModelId
-          GUARDRAIL_ID: !Ref GuardrailId
-          GUARDRAIL_VERSION: !Ref GuardrailVersion
-          INTERNAL_SECRET_ID: !Ref InternalSecretName
-          COMPOSE_WITH_LLM: "0"
-      Policies:
-        - Statement:
-            - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:Query]
-              Resource: !GetAtt FarmsTable.Arn
-            - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query]
-              Resource:
-                - !GetAtt RunsTable.Arn
-                - !Sub "${RunsTable.Arn}/index/by_night"
-                - !GetAtt FeedbackTable.Arn
-            - Effect: Allow
-              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:Query, dynamodb:BatchGetItem, dynamodb:BatchWriteItem]
-              Resource: !GetAtt CheckpointsTable.Arn
-            - Effect: Allow
-              Action: secretsmanager:GetSecretValue
-              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
-            # Converse needs bedrock:InvokeModel on the profile (or in-Region model) AND on the foundation
-            # models in every Region the profile routes to. Limited to the Claude and Nova families.
-            - Effect: Allow
-              Action: bedrock:InvokeModel
-              Resource:
-                - !If [HasPrimaryModel, !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockModelId}", !Ref AWS::NoValue]
-                - !If [HasFallbackModel, !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:inference-profile/${BedrockFallbackModelId}", !Ref AWS::NoValue]
-                - "arn:aws:bedrock:*::foundation-model/anthropic.claude-*"
-                - "arn:aws:bedrock:*::foundation-model/amazon.nova-*"
-        - !If
-          - HasGuardrail
-          - Statement:
-              - Effect: Allow
-                Action: bedrock:ApplyGuardrail
-                Resource:
-                  - !Sub "arn:aws:bedrock:${AWS::Region}:${AWS::AccountId}:guardrail/${GuardrailId}"
-                  # Standard tier = cross-Region guardrail profile (US destinations)
-                  - !Sub "arn:aws:bedrock:us-east-1:${AWS::AccountId}:guardrail-profile/us.guardrail.v1:0"
-                  - !Sub "arn:aws:bedrock:us-east-2:${AWS::AccountId}:guardrail-profile/us.guardrail.v1:0"
-                  - !Sub "arn:aws:bedrock:us-west-2:${AWS::AccountId}:guardrail-profile/us.guardrail.v1:0"
-          - !Ref AWS::NoValue
-      Events:
-        Agent:
-          Type: HttpApi
-          Properties:
-            ApiId: !Ref HttpApi
-            Path: /agent/{proxy+}
-            Method: ANY
-=======
           AUDIO_BUCKET: !Ref AudioBucket
       Policies:
         - Statement:
@@ -624,7 +622,6 @@ Resources:
         Backtest:
           Type: HttpApi
           Properties: {ApiId: !Ref HttpApi, Path: /backtest, Method: GET, Auth: {Authorizer: CognitoJwt}}
->>>>>>> Stashed changes
 
 Outputs:
   ApiUrl:

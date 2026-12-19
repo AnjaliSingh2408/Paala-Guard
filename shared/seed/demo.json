@@ -1,0 +1,4 @@
+{
+  "demo_date": "2026-01-11",
+  "why": "Closest night to the ideal demo (no night from 2025-12-01 to 2026-02-28 has both F-AGR-001 and F-HIS-002 WARN with F-BAT-003 NONE). Historical Forecast: F-HIS-002 WARN score 8.0 (min 2C, soil 0C, calm wind, small dew gap); F-AGR-001 WATCH score 4.0 (clear sky, calm wind); F-BAT-003 NONE score 2.1 (wheat, sensitivity 0.3). ERA5 min temperature_2m: Agra 4.7 C, Hisar 3.8 C, Bathinda 3.0 C."
+}
