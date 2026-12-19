@@ -637,6 +637,42 @@ Resources:
           Type: HttpApi
           Properties: {ApiId: !Ref HttpApi, Path: /backtest, Method: GET, Auth: {Authorizer: CognitoJwt}}
 
+  # ---------------- Demo control (dashboard, Cognito JWT) ----------------
+  # /simulate/evening only starts WF2 (async); WF2 calls the agent once per farm.
+  # /simulate/reply calls /agent/resume on this same API, so its timeout stays under the 30 s API limit.
+  SimulateFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/simulate/
+      Runtime: python3.12
+      Handler: handler.handler
+      Timeout: 29
+      MemorySize: 256
+      Environment:
+        Variables:
+          TRIGGER_FUNCTION: !Ref TriggerN8nFunction
+          N8N_WF2_URL: !Sub "${N8nBaseUrl}/webhook/wf2-evening"
+          FARMS_TABLE: !Ref FarmsTable
+          INTERNAL_SECRET_ID: !Ref InternalSecretName
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !GetAtt TriggerN8nFunction.Arn
+            - Effect: Allow
+              Action: dynamodb:GetItem
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: secretsmanager:GetSecretValue
+              Resource: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+      Events:
+        SimulateEvening:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: /simulate/evening, Method: POST, Auth: {Authorizer: CognitoJwt}}
+        SimulateReply:
+          Type: HttpApi
+          Properties: {ApiId: !Ref HttpApi, Path: /simulate/reply, Method: POST, Auth: {Authorizer: CognitoJwt}}
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"

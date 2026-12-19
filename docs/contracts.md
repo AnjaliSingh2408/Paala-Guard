@@ -3,6 +3,8 @@
 Single source of truth for P1 (agent), P2 (AWS backend) and P3 (frontend + n8n).
 **This file changes only by pull request.** Items marked **(proposed)** were not in the original brief; confirm or change them in review.
 
+**Changelog (demo control PR):** `/simulate/evening` and `/simulate/reply` built (§3.13–3.14); WF2 accepts an optional `farm_ids` list; `scripts/reset_demo.py` resets the demo nights.
+
 **Changelog (morning + sign-up PR):**
 - **Runs:** `crop_stage`, `sensitivity` and `offset` (already written by the evening graph and returned by `/farms/{id}/runs`).
 - **Farms:** `onboarding`, `onboard_date`, `onboarded_at`. Farms still in sign-up are skipped by `/internal/farms-for-run` and `/farms`.
@@ -181,15 +183,15 @@ n8n builds `callback_data = <action>|<farm_id>|<night_date>` (§5) and uses `tex
 | GET | `/farms?date=` | P2 | Cognito JWT | Sync |
 | GET | `/farms/{id}/runs` | P2 | Cognito JWT | Sync |
 | GET | `/backtest` | P2 | Cognito JWT | Sync |
-| POST | `/simulate/evening?date=` | P2 | Cognito JWT | Async (202), not built yet |
-| POST | `/simulate/reply` | P2 | Cognito JWT | Sync, not built yet |
+| POST | `/simulate/evening?date=` | P2 | Cognito JWT | Async (202): starts WF2 |
+| POST | `/simulate/reply` | P2 | Cognito JWT | Sync (calls `/agent/resume`, ≤ 25 s) |
 
 n8n webhooks (header `X-N8N-Secret`, all answer at once):
 
 | Webhook | Called by | Body |
 |---|---|---|
 | `POST /webhook/wf1-inbound` | telegram-worker Lambda (from SQS) | one Telegram Update |
-| `POST /webhook/wf2-evening` | trigger_n8n, schedule `cron(30 16 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: today IST) |
+| `POST /webhook/wf2-evening` | trigger_n8n: schedule `cron(30 16 * * ? *)` Asia/Kolkata, and `/simulate/evening` | `{}` or `{"night_date": "YYYY-MM-DD", "farm_ids": [...]}` (defaults: today IST, all farms) |
 | `POST /webhook/wf3-morning` | trigger_n8n, schedules `cron(30 7 * * ? *)` and `cron(0 10 * * ? *)` Asia/Kolkata | `{}` or `{"night_date": "YYYY-MM-DD"}` (default: yesterday IST). The 10:00 run is the second ask: the agent sends only to farms that have not answered |
 
 Schedules: EventBridge Scheduler → `trigger_n8n` Lambda (Scheduler cannot call HTTP URLs). 2 delivery retries + 2 async-invoke retries, then SQS `<stack>-schedules-dlq`.
@@ -376,20 +378,41 @@ The API returns the newest `s3://<AudioBucket>/backtest/*.json` as is, or `{}` i
 
 ### 3.13 POST /simulate/evening?date=YYYY-MM-DD
 
-Runs the evening flow for all farms for that `night_date`, in the background.
+Starts the evening flow (n8n WF2) for that `night_date` in the background. Optional body `{"farm_ids": ["F-AGR-001", ...]}` (1–50 known farm ids) limits the run to those farms.
+
+The Lambda invokes `trigger_n8n` asynchronously with `{"url": ".../webhook/wf2-evening", "body": {"night_date", "farm_ids"?}}`. It never calls the agent itself: WF2 calls `/agent/evening` once per farm, so the agent runs only once per farm.
 
 Response `202`:
 ```json
-{"accepted": true, "night_date": "DEMO_DATE"}
+{"accepted": true, "night_date": "2026-01-11", "farm_ids": null}
 ```
+- `farm_ids` is the sorted list that was sent, or `null` for all farms.
+- `quiet_hours: true` is added between 21:00 and 07:00 IST: the agent logs the decisions but holds the messages (§3.4).
+
+Errors:
+- `400`: the date is not `YYYY-MM-DD`, not a real date, or more than 7 days ahead; or `farm_ids` is not a list of farm ids.
+- `404`: one of the `farm_ids` does not exist.
 
 ### 3.14 POST /simulate/reply
 
-Request:
+Acts as the farmer for the demo. It calls `POST /agent/resume` on the same API (X-Internal-Key) and adds the farm's offset after the reply.
+
+Request (`flow` is optional: `ack`/`more` replies → `evening`, anything else → `morning`):
 ```json
 {"farm_id": "F-AGR-001", "night_date": "DEMO_DATE", "reply": "frost_yes|F-AGR-001|DEMO_DATE"}
 ```
-Response `200`: same shape as `/agent/resume` **(proposed)**.
+Response `200`: the `/agent/resume` response plus `offset` and `farm_deleted`:
+```json
+{"farm_id": "F-AGR-001", "night_date": "2026-01-11", "flow": "morning", "done": false,
+ "message": {"text_hi": "...", "button_keys": ["btn_yes", "btn_no"], "buttons": ["..."]},
+ "offset": 1, "farm_deleted": false}
+```
+- `offset` is `null` and `farm_deleted` is `true` when the reply was the delete command.
+- `night_date` may be `YYYY-MM-DD` or `"DEMO_DATE"`; `reply` is at most 500 characters.
+
+Errors:
+- `400`/`404`: from the checks or from the agent.
+- `502 {"error", "fallback": true}`: the agent did not answer.
 
 ### 3.15 GET /internal/farms-for-run
 
