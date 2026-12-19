@@ -62,28 +62,14 @@
       }
     },
     {
-      "id": "7a457ee8-e3c4-4ff1-89d6-14f705b92830",
-      "name": "Seed farms (until F8)",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
-      "position": [
-        440,
-        300
-      ],
-      "parameters": {
-        "jsCode": "// Until P2 ships GET /internal/farms-for-run (F8), the seed farms live here.\n// Put your team's own Telegram TEST chat ids in n8n only. Never export real chat ids to git.\nconst farms = [\n  { farm_id: 'F-AGR-001', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-HIS-002', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-BAT-003', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-MZF-004', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n  { farm_id: 'F-JAI-005', chat_id: 'REPLACE_WITH_TEST_CHAT_ID', paused: false },\n];\nreturn farms.map(f => ({ json: f }));"
-      }
-    },
-    {
       "id": "0cfe41a5-e4bf-406c-8e1d-9323b050fb14",
       "name": "F8: GET /internal/farms-for-run",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         440,
-        520
+        300
       ],
-      "disabled": true,
       "parameters": {
         "url": "={{ $('Config').first().json.API_BASE }}/internal/farms-for-run",
         "authentication": "genericCredentialType",
@@ -458,7 +444,7 @@
       "parameters": {
         "width": 760,
         "height": 240,
-        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\", \"farm_ids\": [...]}, default today in Asia/Kolkata and all farms (/simulate/evening sends the same body).\n1. Edit **Config** (API base URL) and **Seed farms** (test chat ids) after import. In F8, replace Seed farms with the disabled HTTP node.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node.\nErrors: Settings → Error workflow = **WF4 Error alerts**. Farms that failed make the run fail after the Summary, so WF4 alerts once per run."
+        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\", \"farm_ids\": [...]}, default today in Asia/Kolkata and all farms (/simulate/evening sends the same body).\n1. Edit **Config** (API base URL) after import. Farms come from **F8: GET /internal/farms-for-run** (all farms with a chat_id, paused and sign-up farms skipped), so farms that signed up in Telegram are included.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node.\nErrors: Settings → Error workflow = **WF4 Error alerts**. Farms that failed make the run fail after the Summary, so WF4 alerts once per run."
       }
     },
     {
@@ -536,18 +522,7 @@
       "main": [
         [
           {
-            "node": "Seed farms (until F8)",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Seed farms (until F8)": {
-      "main": [
-        [
-          {
-            "node": "Skip paused",
+            "node": "F8: GET /internal/farms-for-run",
             "type": "main",
             "index": 0
           }
@@ -724,6 +699,17 @@
           }
         ],
         []
+      ]
+    },
+    "F8: GET /internal/farms-for-run": {
+      "main": [
+        [
+          {
+            "node": "Skip paused",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },
