@@ -7,23 +7,33 @@ import backtestMock from "../mocks/backtest.json";
 import { hi } from "../lib/strings.js";
 
 const BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
-export const USE_MOCKS = import.meta.env.VITE_USE_MOCKS === "true";
+// Mock data only in `npm run dev`: a production build (Amplify) always calls the real API.
+export const USE_MOCKS = import.meta.env.DEV && import.meta.env.VITE_USE_MOCKS === "true";
 
 async function request(method, path, body) {
+  if (!BASE_URL) throw new Error("VITE_API_BASE_URL is not set (the stack output ApiUrl).");
   const token = await getToken();
-  const headers = { Accept: "application/json" };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  if (!token) {
+    await signOut();
+    throw new Error("Signed out: please sign in again.");
+  }
+  const headers = { Accept: "application/json", Authorization: `Bearer ${token}` };
   if (body !== undefined) headers["Content-Type"] = "application/json";
 
-  const res = await fetch(`${BASE_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  let res;
+  try {
+    res = await fetch(`${BASE_URL}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new Error("Cannot reach the API. Check the network, VITE_API_BASE_URL, and that this site's address is allowed by CORS.");
+  }
   const data = await res.json().catch(() => null);
   if (res.status === 401) {
-    signOut();   // token rejected by the JWT authorizer: back to the sign-in page
+    await signOut();   // token rejected by the JWT authorizer: back to the sign-in page
     throw new Error("Signed out: please sign in again.");
   }
   if (!res.ok) {
-    // Error format: {"error": "...", "fallback": true|false}
-    throw new Error(data?.error || `HTTP ${res.status}`);
+    // Our Lambdas: {"error": "...", "fallback": bool}. API Gateway itself: {"message": "..."} (e.g. 503, 504 timeout).
+    throw new Error(data?.error || data?.message || `HTTP ${res.status}`);
   }
   return { status: res.status, data };
 }

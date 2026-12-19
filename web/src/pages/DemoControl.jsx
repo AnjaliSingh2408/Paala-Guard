@@ -4,6 +4,7 @@ import { USE_MOCKS, getFarms, simulateEvening, simulateReply } from "../api/clie
 import FarmMap from "../components/FarmMap.jsx";
 import RiskBadge from "../components/RiskBadge.jsx";
 import { DEFAULT_NIGHT } from "../lib/dates.js";
+import { ErrorBox, Loading } from "../components/Status.jsx";
 
 // Demo control (docs/contracts.md §3.13–3.14). Calls use the signed-in user's Cognito token.
 const POLL_MS = 5000;
@@ -20,6 +21,7 @@ const time = (d) => d.toLocaleTimeString("en-IN", { hour12: false, timeZone: "As
 function EveningRunner({ date, setDate, farms, setFarms }) {
   const [run, setRun] = useState(null);       // {startedAt, quiet, polls, done, error}
   const [busy, setBusy] = useState(false);
+  const [loadState, setLoadState] = useState({ loading: true, error: null });
   const timer = useRef(null);
   const navigate = useNavigate();
 
@@ -32,7 +34,13 @@ function EveningRunner({ date, setDate, farms, setFarms }) {
     return d.farms;
   }, [date, setFarms]);
 
-  useEffect(() => { stop(); setRun(null); load().catch(() => {}); }, [date, load, stop]);
+  const firstLoad = useCallback(() => {
+    setLoadState({ loading: true, error: null });
+    load().then(() => setLoadState({ loading: false, error: null }))
+      .catch((e) => setLoadState({ loading: false, error: e.message }));
+  }, [load]);
+
+  useEffect(() => { stop(); setRun(null); firstLoad(); }, [date, firstLoad, stop]);
 
   async function start() {
     stop();
@@ -90,7 +98,9 @@ function EveningRunner({ date, setDate, farms, setFarms }) {
         <p className="warn-box">Quiet hours (21:00–07:00 IST): the agent decides and logs each farm, but holds the
           Telegram messages until 07:00.</p>
       )}
-      {run?.error && <p className="error" role="alert">{run.error}</p>}
+      <ErrorBox title="The evening run did not start or could not be watched" error={run?.error} />
+      <ErrorBox title="Could not load farms" error={loadState.error} onRetry={firstLoad} />
+      {loadState.loading && <Loading text="Loading farms…" />}
       <p className="sub">n8n runs the agent once per farm. A second run of the same night sends nothing new
         (one warning per farm per night). Use <code>scripts/reset_demo.py</code> between rehearsals.</p>
 
@@ -159,7 +169,7 @@ function ReplyInjector({ date, farms, onOffset }) {
         <button className="big-btn" disabled={busy || !farmId}>{busy ? "Sending…" : "Send reply"}</button>
       </form>
       <p className="sub">Sent as the button tap <code>{action}|{farmId || "farm"}|{date}</code> for the night of {date}.</p>
-      {error && <p className="error" role="alert">{error}</p>}
+      <ErrorBox title="The reply was not delivered to the agent" error={error} />
 
       {log.map(({ at, farm, action: a, before, answer }, i) => (
         <div key={at.getTime()} className={`answer${i === 0 ? " latest" : ""}`}>

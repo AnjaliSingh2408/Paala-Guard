@@ -5,15 +5,20 @@ import FarmDetail from "./pages/FarmDetail.jsx";
 import DemoControl from "./pages/DemoControl.jsx";
 import Backtest from "./pages/Backtest.jsx";
 import Login from "./pages/Login.jsx";
+import { Loading } from "./components/Status.jsx";
 import { USE_MOCKS } from "./api/client.js";
-import { getSession, onAuthChange, signOut } from "./api/auth.js";
+import { currentUser, onAuthChange, signOut } from "./api/auth.js";
 
 export default function App() {
-  const [session, setSession] = useState(getSession);
-  useEffect(() => onAuthChange(setSession), []);
+  const [user, setUser] = useState(undefined);       // undefined = still checking, null = signed out
+  useEffect(() => {
+    currentUser().then(setUser);
+    return onAuthChange(setUser);
+  }, []);
 
-  // Mock mode needs no login (no real data). Real API mode: Cognito sign-in first.
-  if (!USE_MOCKS && !session) return <Login />;
+  // Always signed in first: there is no flag that skips sign-in (mock data only changes where data comes from).
+  if (user === undefined) return <div className="login-page"><Loading text="Checking sign-in…" light /></div>;
+  if (!user) return <Login />;
 
   return (
     <>
@@ -22,13 +27,11 @@ export default function App() {
         <NavLink to="/" end>Dashboard</NavLink>
         <NavLink to="/demo">Demo control</NavLink>
         <NavLink to="/backtest">Backtest</NavLink>
-        {USE_MOCKS && <span className="mock-tag">mock data</span>}
-        {session && (
-          <span className="user">
-            {session.email}
-            <button className="signout" onClick={signOut}>Sign out</button>
-          </span>
-        )}
+        {USE_MOCKS && <span className="mock-tag">mock data (dev only)</span>}
+        <span className="user">
+          {user.email}
+          <button className="signout" onClick={signOut}>Sign out</button>
+        </span>
       </header>
       <main>
         <Routes>

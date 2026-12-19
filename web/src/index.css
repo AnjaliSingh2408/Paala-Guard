@@ -135,3 +135,12 @@ th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e4e7eb; 
 .tip-outcome { color: #52606d; text-transform: capitalize; }
 details > summary { cursor: pointer; list-style-position: outside; }
 h2.inline { display: inline; }
+
+/* Loading and error states */
+.loading { display: flex; align-items: center; gap: 12px; font-size: 1.15rem; color: #3e4c59; padding: 14px 0; }
+.loading.light { color: #fff; font-size: 1.3rem; }
+.spinner { width: 22px; height: 22px; border: 3px solid #cbd2d9; border-top-color: #0b5cad; border-radius: 50%; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+.error-box { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: #fdecea; border-left: 5px solid #a61b1b; color: #611010; padding: 12px 16px; border-radius: 8px; margin: 12px 0; font-size: 1.05rem; }
+.error-box .ghost-btn { align-self: center; }

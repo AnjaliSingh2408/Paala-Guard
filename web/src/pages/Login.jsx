@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { CLIENT_ID, setNewPassword, signIn } from "../api/auth.js";
+import { AUTH_CONFIGURED, setNewPassword, signIn } from "../api/auth.js";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [challenge, setChallenge] = useState(null);   // Cognito session for NEW_PASSWORD_REQUIRED
+  const [challenge, setChallenge] = useState(false);  // first sign-in: choose a new password
   const [newPw, setNewPw] = useState("");
   const [newPw2, setNewPw2] = useState("");
   const [error, setError] = useState(null);
@@ -19,14 +19,14 @@ export default function Login() {
     e.preventDefault();
     run(async () => {
       const r = await signIn(email.trim(), password);
-      if (r.newPasswordRequired) { setChallenge(r.session); setPassword(""); }
+      if (r.newPasswordRequired) { setChallenge(true); setPassword(""); }
     });
   };
 
   const submitNewPassword = (e) => {
     e.preventDefault();
     if (newPw !== newPw2) { setError("The two passwords do not match."); return; }
-    run(() => setNewPassword(email.trim(), newPw, challenge));
+    run(() => setNewPassword(newPw));
   };
 
   return (
@@ -34,7 +34,10 @@ export default function Login() {
       <form className="card login" onSubmit={challenge ? submitNewPassword : submitSignIn}>
         <h1>Paala Guard</h1>
         <p className="sub">Team dashboard. Accounts are created by the admin; there is no public sign-up.</p>
-        {!CLIENT_ID && <p className="error">Set VITE_COGNITO_CLIENT_ID in web/.env (stack output UserPoolClientId).</p>}
+        {!AUTH_CONFIGURED && (
+          <p className="error">Set VITE_USER_POOL_ID and VITE_USER_POOL_CLIENT_ID in web/.env (stack outputs UserPoolId and
+            UserPoolClientId), then restart <code>npm run dev</code>.</p>
+        )}
 
         {!challenge ? (
           <>
@@ -42,7 +45,7 @@ export default function Login() {
                                onChange={(e) => setEmail(e.target.value)} /></label>
             <label>Password<input type="password" autoComplete="current-password" required value={password}
                                   onChange={(e) => setPassword(e.target.value)} /></label>
-            <button type="submit" disabled={busy || !CLIENT_ID}>{busy ? "Signing in…" : "Sign in"}</button>
+            <button type="submit" disabled={busy || !AUTH_CONFIGURED}>{busy ? "Signing in…" : "Sign in"}</button>
           </>
         ) : (
           <>
