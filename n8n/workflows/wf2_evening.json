@@ -457,8 +457,21 @@
       "parameters": {
         "width": 760,
         "height": 240,
-        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\"}, default today in Asia/Kolkata.\n1. Edit **Config** (API base URL) and **Seed farms** (test chat ids) after import. In F8, replace Seed farms with the disabled HTTP node.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node."
+        "content": "## WF2 Evening run\nCalled by the schedule Lambda at 16:30 IST (POST /webhook/wf2-evening, header X-N8N-Secret). Optional body {\"night_date\": \"YYYY-MM-DD\", \"farm_ids\": [...]}, default today in Asia/Kolkata and all farms (/simulate/evening sends the same body).\n1. Edit **Config** (API base URL) and **Seed farms** (test chat ids) after import. In F8, replace Seed farms with the disabled HTTP node.\n2. One farm at a time: /agent/evening. Only WARN + send=true is messaged: /voice/speak (sends the voice note itself), then the text with ack/more buttons.\n3. Errors on one farm become outcome=failed; the loop goes on. **Summary** = {warned, watch, none, failed}.\nn8n never decides risk. No AI Agent node."
       }
+    },
+    {
+      "parameters": {
+        "jsCode": "// /simulate/evening may send {\"night_date\", \"farm_ids\": [...]} to run only some farms.\n// No farm_ids (the 16:30 schedule) = every farm. The agent still decides each farm's risk.\nconst ids = $('WF2 Webhook').first().json.body?.farm_ids;\nconst items = $input.all();\nif (!Array.isArray(ids) || ids.length === 0) return items;\nreturn items.filter(i => ids.includes(i.json.farm_id));"
+      },
+      "id": "2ae9ab85-ffaf-472a-a291-b1cfbd2eed3b",
+      "name": "Only requested farms",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        770,
+        460
+      ]
     }
   ],
   "connections": {
@@ -499,7 +512,7 @@
       "main": [
         [
           {
-            "node": "Loop farms",
+            "node": "Only requested farms",
             "type": "main",
             "index": 0
           }
@@ -623,6 +636,17 @@
       ]
     },
     "Outcome: send failed": {
+      "main": [
+        [
+          {
+            "node": "Loop farms",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Only requested farms": {
       "main": [
         [
           {
