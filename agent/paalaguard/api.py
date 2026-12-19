@@ -148,13 +148,16 @@ def evening(body: NightIn):
 
 @app.post("/agent/morning")
 def morning(body: NightIn):
+    night, err = resolve_night(body.night_date)
+    if err:
+        return err
     farm, err = farm_or_404(body.farm_id)
     if err:
         return err
     send = not farm.get("paused", False)
     return {
         "farm_id": body.farm_id,
-        "night_date": body.night_date,
+        "night_date": night,
         "send": send,
         "message": msg(strings.get("q_frost", name=farm_name(farm)), ["btn_yes", "btn_no"],
                        ["frost_yes", "frost_no"]) if send else None,
@@ -163,10 +166,13 @@ def morning(body: NightIn):
 
 @app.post("/agent/resume")
 def resume(body: ResumeIn):
+    night, err = resolve_night(body.night_date)
+    if err:
+        return err
     farm, err = farm_or_404(body.farm_id)
     if err:
         return err
-    out = {"farm_id": body.farm_id, "night_date": body.night_date, "flow": body.flow, "done": True, "message": None}
+    out = {"farm_id": body.farm_id, "night_date": night, "flow": body.flow, "done": True, "message": None}
     reply = body.reply.strip()
     action = reply.split("|", 1)[0]
 
@@ -179,7 +185,7 @@ def resume(body: ResumeIn):
     elif mentions_chemicals(reply):
         out["message"] = msg(strings.get(get_advice("ASK_KVK")["text_key"]))
     elif body.flow == "morning" and action in ("frost_yes", "frost_no"):
-        run = get_store().get_run(body.farm_id, body.night_date) or {}
+        run = get_store().get_run(body.farm_id, night) or {}
         missed = action == "frost_yes" and run.get("risk", "NONE") == "NONE"
         text = strings.get("q_acted")
         if missed:
@@ -188,7 +194,7 @@ def resume(body: ResumeIn):
     elif body.flow == "morning" and action in ("acted_yes", "acted_no"):
         out["message"] = msg(strings.get("thanks"))
     elif body.flow == "evening" and action == "more":
-        run = get_store().get_run(body.farm_id, body.night_date) or {}
+        run = get_store().get_run(body.farm_id, night) or {}
         out["message"] = msg(run["message_hi"]) if run.get("message_hi") else msg(strings.get("thanks"))
     else:  # ack, or anything else
         out["message"] = msg(strings.get("thanks"))
