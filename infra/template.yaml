@@ -38,8 +38,13 @@ Parameters:
     Type: String
     Description: n8n WF1 production webhook URL, e.g. https://n8n.example.com/webhook/wf1-inbound
     Default: https://n8n.example.com/webhook/wf1-inbound
+  AdminEmail:
+    Type: String
+    Description: Email for the evening summary and the alarms (SNS topic <stack>-admin). Empty = no subscription. The address must confirm the subscription email from AWS.
+    Default: ""
 
 Conditions:
+  HasAdminEmail: !Not [!Equals [!Ref AdminEmail, ""]]
   HasPrimaryModel: !Not [!Equals [!Ref BedrockModelId, ""]]
   HasFallbackModel: !Not [!Equals [!Ref BedrockFallbackModelId, ""]]
   HasGuardrail: !Not [!Equals [!Ref GuardrailId, ""]]
@@ -522,6 +527,7 @@ Resources:
           Type: ScheduleV2
           Properties:
             Name: !Sub "${AWS::StackName}-evening-1630-ist"
+            GroupName: !Ref EveningScheduleGroup     # own group, so its Scheduler metrics can be alarmed alone
             ScheduleExpression: cron(30 16 * * ? *)
             ScheduleExpressionTimezone: Asia/Kolkata
             Input: !Sub '{"url": "${N8nBaseUrl}/webhook/wf2-evening", "body": {}}'
@@ -673,6 +679,265 @@ Resources:
           Type: HttpApi
           Properties: {ApiId: !Ref HttpApi, Path: /simulate/reply, Method: POST, Auth: {Authorizer: CognitoJwt}}
 
+  # ---------------- Admin: evening summary + alarms (SNS <stack>-admin) ----------------
+  # Not KMS-encrypted on purpose: CloudWatch alarms cannot publish to a topic that uses the AWS-managed SNS key.
+  # Messages carry counts and farm ids only (never chat_id or secrets).
+  AdminTopic:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "${AWS::StackName}-admin"
+      DisplayName: Paala Guard admin
+
+  AdminEmailSubscription:
+    Type: AWS::SNS::Subscription
+    Condition: HasAdminEmail
+    Properties:
+      TopicArn: !Ref AdminTopic
+      Protocol: email
+      Endpoint: !Ref AdminEmail
+
+  EveningScheduleGroup:
+    Type: AWS::Scheduler::ScheduleGroup
+    Properties:
+      Name: !Sub "${AWS::StackName}-evening"
+
+  AdminSummaryFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: ../lambdas/admin_summary/
+      Runtime: python3.12
+      Handler: handler.handler
+      Timeout: 30
+      MemorySize: 256
+      Environment:
+        Variables:
+          FARMS_TABLE: !Ref FarmsTable
+          RUNS_TABLE: !Ref RunsTable
+          ADMIN_TOPIC_ARN: !Ref AdminTopic
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:Query
+              Resource: !Sub "${RunsTable.Arn}/index/by_night"
+            - Effect: Allow
+              Action: dynamodb:Scan
+              Resource: !GetAtt FarmsTable.Arn
+            - Effect: Allow
+              Action: sns:Publish
+              Resource: !Ref AdminTopic
+      Events:
+        EveningSummary:
+          Type: ScheduleV2
+          Properties:
+            Name: !Sub "${AWS::StackName}-admin-summary-1730-ist"
+            ScheduleExpression: cron(30 17 * * ? *)
+            ScheduleExpressionTimezone: Asia/Kolkata
+            RetryPolicy:
+              MaximumRetryAttempts: 2
+              MaximumEventAgeInSeconds: 3600
+            DeadLetterConfig:
+              Arn: !GetAtt SchedulerDLQ.Arn
+
+  # Lambda errors (unhandled exceptions and timeouts) in 5 minutes
+  AgentErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-agent-errors"
+      AlarmDescription: "agent Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AgentFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  VoiceSpeakErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-voice-speak-errors"
+      AlarmDescription: "voice-speak Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref VoiceSpeakFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  VoiceListenErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-voice-listen-errors"
+      AlarmDescription: "voice-listen Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref VoiceListenFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  TelegramWebhookErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-telegram-webhook-errors"
+      AlarmDescription: "telegram-webhook Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref TelegramWebhookFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  SqsConsumerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-sqs-consumer-errors"
+      AlarmDescription: "sqs-consumer Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref SqsConsumerFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  TriggerN8nErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-trigger-n8n-errors"
+      AlarmDescription: "trigger-n8n Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref TriggerN8nFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  AdminSummaryErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-admin-summary-errors"
+      AlarmDescription: "admin-summary Lambda errors (unhandled exception or timeout). Check its CloudWatch logs."
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - Name: FunctionName
+          Value: !Ref AdminSummaryFunction
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  # Any message waiting in a dead-letter queue
+  TelegramDLQNotEmptyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-telegram-dlq-not-empty"
+      AlarmDescription: "Telegram updates the SQS consumer could not process (3 tries)."
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt TelegramDLQ.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  SchedulerDLQNotEmptyAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-scheduler-dlq-not-empty"
+      AlarmDescription: "Schedule or trigger_n8n deliveries that failed after retries (evening, morning, summary)."
+      Namespace: AWS/SQS
+      MetricName: ApproximateNumberOfMessagesVisible
+      Dimensions:
+        - Name: QueueName
+          Value: !GetAtt SchedulerDLQ.QueueName
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
+  # Evening schedule: target errors, dropped invocations or failed DLQ deliveries in its own schedule group.
+  # (trigger_n8n errors and the Scheduler DLQ are alarmed above; n8n failures come from WF4.)
+  EveningScheduleFailedAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "${AWS::StackName}-evening-schedule-failed"
+      AlarmDescription: "The 16:30 IST evening schedule could not start trigger_n8n (target error, dropped, or DLQ failure)."
+      Metrics:
+        - Id: errors
+          ReturnData: false
+          MetricStat:
+            Metric: {Namespace: AWS/Scheduler, MetricName: TargetErrorCount, Dimensions: [{Name: ScheduleGroup, Value: !Ref EveningScheduleGroup}]}
+            Period: 300
+            Stat: Sum
+        - Id: dropped
+          ReturnData: false
+          MetricStat:
+            Metric: {Namespace: AWS/Scheduler, MetricName: InvocationDroppedCount, Dimensions: [{Name: ScheduleGroup, Value: !Ref EveningScheduleGroup}]}
+            Period: 300
+            Stat: Sum
+        - Id: dlqfail
+          ReturnData: false
+          MetricStat:
+            Metric: {Namespace: AWS/Scheduler, MetricName: InvocationsFailedToBeSentToDeadLetterCount, Dimensions: [{Name: ScheduleGroup, Value: !Ref EveningScheduleGroup}]}
+            Period: 300
+            Stat: Sum
+        - Id: total
+          Expression: FILL(errors, 0) + FILL(dropped, 0) + FILL(dlqfail, 0)
+          Label: Evening schedule failures
+          ReturnData: true
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref AdminTopic]
+
 Outputs:
   ApiUrl:
     Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
@@ -711,3 +976,7 @@ Outputs:
   InternalSecretArnPattern:
     Description: For IAM policies of later functions
     Value: !Sub "arn:aws:secretsmanager:${AWS::Region}:${AWS::AccountId}:secret:${InternalSecretName}-??????"
+  AdminTopicArn:
+    Value: !Ref AdminTopic
+  AdminSummaryFunctionName:
+    Value: !Ref AdminSummaryFunction

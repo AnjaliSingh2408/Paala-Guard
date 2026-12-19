@@ -24,6 +24,7 @@ Set `AmplifyOrigin`, `N8nBaseUrl` and `N8nWf1Url` in `samconfig.toml` (`paramete
 | `GuardrailId`, `GuardrailVersion` | Optional Bedrock guardrail. Empty = code guard only |
 | `N8nBaseUrl` | `https://<n8n host>`; schedules and `/simulate/evening` only call `<base>/webhook/...` |
 | `N8nWf1Url` | WF1 webhook, called by the Telegram SQS consumer |
+| `AdminEmail` | Gets the evening summary and every alarm (SNS topic `paalaguard-admin`). Empty = no subscription. AWS sends a confirmation email first: click the link |
 
 ## What the stack contains
 
@@ -38,6 +39,7 @@ Set `AmplifyOrigin`, `N8nBaseUrl` and `N8nWf1Url` in `samconfig.toml` (`paramete
 | n8n APIs | `InternalApiFunction`: `/internal/farms-for-run`, `/internal/runs` (X-Internal-Key; these include `chat_id`) |
 | Dashboard | `DashboardApiFunction`: `/farms`, `/farms/{id}/runs`, `/backtest` (Cognito; never `chat_id`) |
 | Demo control | `SimulateFunction`: `/simulate/evening`, `/simulate/reply` (Cognito) – see below |
+| Admin | SNS topic `paalaguard-admin` (+ email subscription), `AdminSummaryFunction` at 17:30 IST, 10 CloudWatch alarms – see below |
 
 Every function has its own role, scoped to the exact tables, secret and functions it uses.
 
@@ -81,6 +83,43 @@ The script also flags two problems it does not fix:
 - **A seed farm paused with the stop command:** send `START` from that chat.
 
 Options: `--date YYYY-MM-DD`, `--farm F-AGR-001` (repeatable), `--yes`, `--stack`.
+
+## Admin summary and alarms
+
+Everything goes to the SNS topic `paalaguard-admin`; set `AdminEmail` and confirm the subscription email.
+
+**Evening summary (17:30 IST, one hour after the evening run).** `AdminSummaryFunction` reads tonight's Runs through the GSI `by_night` and compares them with the farms n8n should have run (unpaused, not signing up, with a chat id). Example:
+```
+Subject: Paala Guard 2026-01-11: WARN 2, WATCH 1, NONE 1 - 2 problem(s)
+Farms: 5 active, 4 decided tonight.
+Risk: WARN 2, WATCH 1, NONE 1.
+Warned: F-AGR-001 (Agra).
+Problems:
+- No run tonight for 1 active farm(s): F-MZF-004 (Muzaffarpur)
+- WARN but not cleared for sending (held in quiet hours, or the run had no message): F-HIS-002 (Hisar)
+Info: rules only (Bedrock unavailable) for F-JAI-005.
+```
+- **What it never contains:** chat ids or farmer names, only farm ids and districts.
+- **What "warned" means:** the agent cleared the warning for sending. Telegram delivery is checked in n8n, and problems there arrive as WF4 alerts.
+- **Run it by hand:**
+  ```bash
+  aws lambda invoke --function-name <AdminSummaryFunctionName output> --payload '{"night_date":"2026-01-11"}' --cli-binary-format raw-in-base64-out out.json
+  ```
+
+**Alarms** (5-minute windows; "missing data" counts as OK):
+
+| Alarm | Fires when |
+|---|---|
+| `paalaguard-agent-errors`, `-voice-speak-errors`, `-voice-listen-errors`, `-telegram-webhook-errors`, `-sqs-consumer-errors`, `-trigger-n8n-errors`, `-admin-summary-errors` | the Lambda had ≥ 1 error (unhandled exception or timeout) |
+| `paalaguard-telegram-dlq-not-empty` | a Telegram update failed 3 times in the SQS consumer |
+| `paalaguard-scheduler-dlq-not-empty` | a schedule delivery or a `trigger_n8n` call failed after its retries (evening, morning, summary) |
+| `paalaguard-evening-schedule-failed` | the 16:30 schedule itself failed: target error, dropped invocation, or DLQ delivery failure |
+
+- **Why the evening schedule has its own group:** Scheduler metrics exist only per schedule group, so the 16:30 schedule lives in `paalaguard-evening` and can be alarmed alone.
+- **Who sees what:**
+  - A failure inside n8n (e.g. the agent is down for one farm) is a WF4 alert.
+  - A farm that never got a run shows up in the 17:30 summary.
+- **No encryption on the topic, on purpose:** it isn't KMS-encrypted, because CloudWatch alarms can't publish to a topic using the AWS-managed SNS key. It carries no secrets or chat ids.
 
 ## Not in this stack
 
