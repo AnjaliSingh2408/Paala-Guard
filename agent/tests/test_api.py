@@ -95,8 +95,10 @@ def test_morning_missed_frost_says_sorry_then_asks_action(client, store):
 
 
 def test_morning_acted_says_thanks(client, store):
-    body = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "morning", "reply": f"acted_yes|F-AGR-001|{NIGHT}"}
-    r = client.post("/agent/resume", json=body, headers=H).json()
+    client.post("/agent/morning", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H)
+    base = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "morning"}
+    client.post("/agent/resume", json={**base, "reply": f"frost_no|F-AGR-001|{NIGHT}"}, headers=H)
+    r = client.post("/agent/resume", json={**base, "reply": f"acted_yes|F-AGR-001|{NIGHT}"}, headers=H).json()
     assert r["done"] is True and r["message"]["text_hi"] == strings.get("thanks")
 
 
@@ -113,12 +115,18 @@ def test_ordinary_words_are_not_chemicals(client, store):
     assert r["message"]["text_hi"] == strings.get("thanks")
 
 
-def test_stop_and_delete_commands(client, store):
+def test_stop_start_and_delete_commands(client, store):
     base = {"farm_id": "F-AGR-001", "night_date": NIGHT, "flow": "evening"}
     r = client.post("/agent/resume", json={**base, "reply": "बंद करो"}, headers=H).json()
-    assert r["message"]["text_hi"] == strings.get("paused")
+    assert r["message"]["text_hi"] == strings.get("paused") and store.get_farm("F-AGR-001")["paused"] is True
+    r = client.post("/agent/resume", json={**base, "reply": "START"}, headers=H).json()
+    assert r["message"]["text_hi"] == strings.get("resumed") and store.get_farm("F-AGR-001")["paused"] is False
+    store.put_run({"farm_id": "F-AGR-001", "night_date": NIGHT, "risk": "WARN"})
+    store.put_feedback({"farm_id": "F-AGR-001", "night_date": NIGHT, "frost_observed": True})
     r = client.post("/agent/resume", json={**base, "reply": "mera data hatao"}, headers=H).json()
     assert r["message"]["text_hi"] == strings.get("deleted")
+    assert store.get_farm("F-AGR-001") is None and store.get_run("F-AGR-001", NIGHT) is None
+    assert store.get_feedback("F-AGR-001", NIGHT) is None
 
 
 def test_onboard_spray_question_gets_ask_kvk(client):
@@ -126,9 +134,10 @@ def test_onboard_spray_question_gets_ask_kvk(client):
     assert r["message"]["text_hi"] == strings.get("ask_kvk")
 
 
-def test_onboard_mock(client):
+def test_onboard_new_chat_starts_signup(client, store):
     r = client.post("/agent/onboard", json={"chat_id": 123, "reply": "hello"}, headers=H).json()
-    assert r["done"] is False and r["message"]["text_hi"] == strings.get("onboard_soon")
+    assert r["done"] is False and r["farm_id"].startswith("F-TG-")
+    assert r["message"]["text_hi"] == strings.get("onb_welcome") + "\n" + strings.get("onb_ask_location")
 
 
 def test_empty_reply_asks_to_tap_a_button(client, store):
@@ -184,3 +193,23 @@ def test_resume_looks_up_the_run_on_the_resolved_demo_date(client, store, monkey
     assert r["night_date"] == "2026-01-11"
     assert not r["message"]["text_hi"].startswith(strings.get("learn_earlier"))
     assert strings.get("q_acted") in r["message"]["text_hi"]
+
+
+def test_evening_warning_is_held_in_quiet_hours_and_sent_later(client, store, forecast, llm,
+                                                               fresh_threads_and_daytime):
+    from conftest import DAYTIME
+    fresh_threads_and_daytime["now"] = DAYTIME.replace(hour=22)
+    r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
+    assert r["risk"] == "WARN" and r["send"] is False and r["held"] == "quiet_hours"
+    assert store.get_run("F-AGR-001", NIGHT)["sent"] is False          # logged, not marked sent
+    fresh_threads_and_daytime["now"] = DAYTIME.replace(hour=16, minute=30)
+    r = client.post("/agent/evening", json={"farm_id": "F-AGR-001", "night_date": NIGHT}, headers=H).json()
+    assert r["send"] is True and "held" not in r
+
+
+def test_quiet_hours_boundaries():
+    from datetime import datetime
+    from paalaguard.quiet import IST, in_quiet_hours
+    at = lambda h, m=0: datetime(2026, 12, 19, h, m, tzinfo=IST)
+    assert [in_quiet_hours(at(h, m)) for h, m in [(20, 59), (21, 0), (2, 0), (6, 59), (7, 0), (16, 30)]] == \
+        [False, True, True, True, False, False]

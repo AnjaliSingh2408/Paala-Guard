@@ -296,7 +296,9 @@ def log_decision(state: FarmRunState) -> dict:
         message_hi, keys = strings.get("fallback_weather"), ["fallback_weather"]
 
     wants_send = (state["risk"] == "WARN" or not state["weather_available"]) and bool(message_hi)
-    send = wants_send and not farm.get("paused", False)
+    # hold_send: quiet hours (21:00-07:00 IST). The decision is logged but not marked sent,
+    # so a later run in allowed hours can still send it (at most one warning per night).
+    send = wants_send and not farm.get("paused", False) and not state.get("hold_send", False)
     sent_at = datetime.now(IST).isoformat(timespec="seconds") if send else None
 
     item = {
@@ -378,11 +380,12 @@ def build_graph(checkpointer=None):
 GRAPH = build_graph(get_checkpointer())
 
 
-def run_evening(farm_id: str, night_date: str) -> FarmRunState:
-    """Run the graph. Raises FarmNotFound. Returns the final state."""
+def run_evening(farm_id: str, night_date: str, hold_send: bool = False) -> FarmRunState:
+    """Run the graph. Raises FarmNotFound. Returns the final state.
+    hold_send=True (quiet hours): decide and log, but do not send or mark sent."""
     config = {"configurable": {"thread_id": thread_id(farm_id, night_date)}}
     state = GRAPH.invoke({**FRESH_RUN, "farm_id": farm_id, "night_date": night_date,
-                          "started_at": time.monotonic()}, config)
+                          "hold_send": hold_send, "started_at": time.monotonic()}, config)
     if state.get("already_sent") and "risk" not in state:
         run = state.get("existing_run") or {}
         state = {**state, **{k: run.get(k) for k in

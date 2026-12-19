@@ -1,10 +1,14 @@
 """Shared fixtures: in-memory store, fake weather, fake Bedrock."""
+from datetime import datetime
+
 import pytest
 from botocore.exceptions import ClientError
+from langgraph.checkpoint.memory import InMemorySaver
 
 from paalaguard import store as store_mod
 from paalaguard import weather
-from paalaguard.graphs import evening
+from paalaguard import quiet
+from paalaguard.graphs import evening, morning, signup
 
 HOURS = 15
 
@@ -80,3 +84,17 @@ def llm(monkeypatch):
                     "nova-fallback": '{"risk": "WARN", "reasoning": "Nova says WARN."}'})
     monkeypatch.setattr(evening, "make_llm", fake.factory)
     return fake
+
+
+DAYTIME = datetime(2026, 12, 19, 11, 0, tzinfo=quiet.IST)
+
+
+@pytest.fixture(autouse=True)
+def fresh_threads_and_daytime(monkeypatch):
+    """Every test: new in-memory LangGraph threads, and an IST clock at 11:00 (outside quiet hours)."""
+    morning.set_checkpointer(InMemorySaver())
+    signup.set_checkpointer(InMemorySaver())
+    clock = {"now": DAYTIME}
+    monkeypatch.setattr(quiet, "now_ist", lambda: clock["now"])
+    monkeypatch.setattr(signup, "today_ist", lambda: clock["now"].date())
+    return clock

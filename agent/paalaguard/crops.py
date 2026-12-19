@@ -13,6 +13,8 @@ STAGE_START_DAYS = {
     "vegetables": {"vegetative": 0, "flowering": 40, "pod": 70},
 }
 
+CROPS = list(STAGE_START_DAYS)   # the crops sign-up offers, in button order
+
 STAGE_SENSITIVE_CROPS = {"mustard", "chickpea"}
 ALWAYS_SENSITIVE_CROPS = {"potato", "tomato", "peas", "vegetables"}
 
