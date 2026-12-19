@@ -320,7 +320,7 @@
             {
               "id": "d66cd5aa-e109-4668-a5a6-a3eeeaa863a2",
               "name": "note",
-              "value": "={{ $('Speak + send voice').item.json.sent ? 'voice + text' : 'text only (voice failed)' }}",
+              "value": "={{ $('Speak + send voice').item.json.sent ? 'voice + text' : ($('Speak + send voice').item.json.fallback ? 'text only (voice fallback: ' + ($('Speak + send voice').item.json.error || 'no reason') + ')' : 'text only (voice not delivered)') }}",
               "type": "string"
             }
           ]
