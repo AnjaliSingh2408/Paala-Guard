@@ -302,6 +302,8 @@ def log_decision(state: FarmRunState) -> dict:
     item = {
         "farm_id": state["farm_id"], "night_date": state["night_date"],
         "forecast_summary": forecast_summary(state["forecast"]) if state.get("forecast") else None,
+        "crop_stage": state.get("crop_stage"), "sensitivity": state.get("sensitivity"),
+        "offset": farm.get("offset", 0),
         "rule_points": state["rule_points"], "rule_score": state["rule_score"],
         "rule_reasons": state["rule_reasons"], "risk": state["risk"],
         "advice_ids": state.get("advice_ids", []), "llm_reasoning": state.get("llm_reasoning"),
