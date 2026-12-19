@@ -311,7 +311,7 @@ Response `200`:
 ```
 - Polly (Kajal, neural, hi-IN) → ffmpeg → OGG/Opus mono 32 kbit/s. `cached` = from AudioCache.
 - With `chat_id`, the Lambda sends the voice note with Telegram `sendVoice` (by URL, else by upload). `sent` and `sent_by` (`url` \| `upload` \| `none`) are present only when `chat_id` is given.
-- Polly/ffmpeg/storage failure: **HTTP 200** `{"error": "...", "fallback": true}`, so n8n sends text only.
+- Polly/ffmpeg/storage failure: **HTTP 200** `{"error": "...", "fallback": true}`, so n8n sends text only. WF2 always sends the text with its buttons after this call, and it is the only message when the voice is missing (`fallback: true`, `sent: false`, or no answer). See `n8n/README.md` → WF2.
 
 ### 3.8 POST /voice/listen
 
