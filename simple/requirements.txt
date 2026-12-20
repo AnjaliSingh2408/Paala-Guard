@@ -1,0 +1,2 @@
+# The simple version uses the agent's packages (email uses Python's built-in smtplib).
+-r ../agent/requirements.txt

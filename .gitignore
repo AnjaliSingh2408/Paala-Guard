@@ -31,3 +31,6 @@ build/
 
 # Claude app working folder
 Claude outputs/
+
+# Simple version (laptop) database
+simple/*.db
